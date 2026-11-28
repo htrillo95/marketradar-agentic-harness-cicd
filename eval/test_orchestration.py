@@ -59,16 +59,30 @@ for path, content in response.get("write", {}).items():
     Path(path).write_text(content)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": f"fake-{role}-{index}",
                   "model": "fake", "tools": []}))
+containment_log = os.environ.get("CONTAINMENT_AUDIT_LOG")
 for number, call in enumerate(response.get("bash", [])):
+    # Emulate scripts/contained_test_shell.py: the exact test command, when it is
+    # not hook-denied, runs npm through the contained shell, which audits it.
+    if containment_log and call["command"] == "npm --prefix tracker-api test" \
+            and call.get("contained", True) and not call.get("denied"):
+        record = ({"event": "containment_refused", "reason": call["containment_refused"]}
+                  if call.get("containment_refused") else
+                  {"event": "test_contained", "uid": 65534, "credential_paths_readable": [],
+                   "network_probe": call.get("network_probe", "reachable")})
+        with open(containment_log, "a") as audit:
+            audit.write(json.dumps(record) + "\n")
     tool_id = f"toolu_fake_{role}_{index}_{number}"
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": call["command"]}}]}}))
     print(json.dumps({"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": tool_id, "is_error": call.get("is_error", False),
          "content": call.get("output", "Tests  1 passed (1)")}]}}))
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False,
-                  "result": response["text"], "duration_ms": 1, "total_cost_usd": 0,
+subtype = response.get("subtype", "success")
+print(json.dumps({"type": "result", "subtype": subtype, "is_error": subtype != "success",
+                  "result": response["text"], "duration_ms": 1,
+                  "total_cost_usd": response.get("cost", 0),
                   "usage": {}, "permission_denials": []}))
+sys.exit(0 if subtype == "success" else 1)
 '''
 
 
@@ -883,3 +897,336 @@ def test_explanatory_path_is_not_an_approved_file_for_the_implementer(harness):
     assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 1
     state = harness.state(run_dir)
     assert state["status"] == "escalated" and "src/feature.ts" in state["status_reason"]
+
+
+# --- Capstone execution controls: cost budgets (E-5) -----------------------------------
+
+def _budget_arg(call):
+    argv = call["argv"]
+    return float(argv[argv.index("--max-budget-usd") + 1])
+
+
+def test_every_session_gets_a_step_budget_and_limits_are_recorded(harness):
+    code, run_dir, state = _run_and_state(harness, _tester("PASS"), review=True)
+    assert code == 0 and state["status"] == "complete"
+    module = harness.orchestrate
+    assert state["limits"] == {"step_budget_usd": module.DEFAULT_STEP_BUDGET_USD,
+                               "run_budget_usd": module.DEFAULT_RUN_BUDGET_USD,
+                               "step_timeout_seconds": module.STEP_TIMEOUT_SECONDS,
+                               "max_attempts": 2}
+    assert {_budget_arg(c) for c in harness.calls()} == {module.DEFAULT_STEP_BUDGET_USD}
+    assert all(e["budget_usd"] == module.DEFAULT_STEP_BUDGET_USD for e in state["executions"])
+    approval = json.loads((run_dir / "approval.json").read_text())
+    assert approval["limits"] == {k: v for k, v in state["limits"].items() if k != "max_attempts"}
+
+
+def test_max_attempts_is_recorded_in_run_json(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT],
+                     tester=[_tester("FAIL")], **PM_DONE)
+    run_dir = harness.plan()
+    _approve(harness, run_dir)
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir), "--max-attempts", "3"]) == 1
+    state = harness.state(run_dir)
+    assert state["limits"]["max_attempts"] == 3
+    assert state["status_reason"] == "tests still failing after 3 implementer attempts"
+
+
+def test_plan_flags_set_the_budgets(harness):
+    harness.scenario(planner=[{"text": PLAN}])
+    run_dir = harness.plan("--step-budget-usd", "0.25", "--run-budget-usd", "1.5")
+    state = harness.state(run_dir)
+    assert state["limits"]["step_budget_usd"] == 0.25 and state["limits"]["run_budget_usd"] == 1.5
+    assert _budget_arg(harness.calls()[0]) == 0.25
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_non_positive_budget_is_rejected(harness, value):
+    with pytest.raises(SystemExit):
+        harness.orchestrate.main(["plan", "--task", str(harness.repo().parent / "task.json"),
+                                  "--step-budget-usd", value])
+
+
+def test_step_budget_is_capped_by_the_run_budget_left(harness):
+    harness.scenario(planner=[{"text": PLAN, "cost": 0.30}], implementer=[{**IMPLEMENT, "cost": 0.50}],
+                     tester=[_tester("PASS")], **PM_DONE)
+    run_dir = harness.plan("--step-budget-usd", "0.60", "--run-budget-usd", "1.00")
+    _approve(harness, run_dir)
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 0
+    budgets = {c["role"]: _budget_arg(c) for c in harness.calls()}
+    assert budgets["planner"] == 0.60 and budgets["implementer"] == 0.60
+    assert budgets["tester"] == pytest.approx(0.20)  # 1.00 - 0.30 - 0.50
+
+
+@pytest.mark.parametrize("role", ["implementer", "tester"])
+def test_session_stopped_by_its_budget_escalates(harness, role):
+    stopped = {"text": "", "subtype": "error_max_budget_usd", "cost": 0.61}
+    responses = {"planner": [{"text": PLAN}], "implementer": [IMPLEMENT], "tester": [_tester("PASS")], **PM_DONE}
+    responses[role] = [stopped]
+    harness.scenario(**responses)
+    run_dir = harness.plan()
+    _approve(harness, run_dir)
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "stopped by the cost budget" in state["status_reason"]
+    assert state["executions"][-1]["role"] == role and state["executions"][-1]["budget_exceeded"] is True
+    assert "project-manager" not in [e["role"] for e in state["executions"]]
+
+
+def test_planner_stopped_by_its_budget_escalates(harness):
+    harness.scenario(planner=[{"text": "", "subtype": "error_max_budget_usd", "cost": 0.7}])
+    assert harness.orchestrate.main(["plan", "--task", str(harness.repo().parent / "task.json")]) == 1
+    state = harness.state(next((harness.repo().parent / "runs").iterdir()))
+    assert state["status"] == "escalated" and "planner session stopped by the cost budget" in state["status_reason"]
+
+
+def test_exhausted_run_budget_stops_before_the_next_role_starts(harness):
+    harness.scenario(planner=[{"text": PLAN, "cost": 0.40}], implementer=[{**IMPLEMENT, "cost": 0.60}],
+                     tester=[_tester("PASS")], **PM_DONE)
+    run_dir = harness.plan("--run-budget-usd", "1.00")
+    _approve(harness, run_dir)
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "tester attempt 1 stopped by the cost budget" in state["status_reason"]
+    assert [c["role"] for c in harness.calls()] == ["planner", "implementer"]
+    assert [e["role"] for e in state["executions"]] == ["planner", "implementer"]
+    exhausted = [e for e in harness.events(run_dir) if e["event"] == "budget_exhausted"]
+    assert [(e["role"], e["run_budget_usd"]) for e in exhausted] == [("tester", 1.0)]
+
+
+def test_project_manager_blocked_by_the_run_budget_escalates(harness):
+    harness.scenario(planner=[{"text": PLAN, "cost": 0.5}], implementer=[{**IMPLEMENT, "cost": 0.5}],
+                     tester=[{**_tester("PASS"), "cost": 0.5}], **PM_DONE)
+    run_dir = harness.plan("--run-budget-usd", "1.50")
+    _approve(harness, run_dir)
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "project-manager session stopped" in state["status_reason"]
+    assert "outcome_record" not in state
+
+
+def test_run_refuses_when_cost_limits_changed_after_approval(harness):
+    harness.scenario(planner=[{"text": PLAN}])
+    run_dir = harness.plan()
+    _approve(harness, run_dir)
+    state = harness.state(run_dir)
+    state["limits"]["run_budget_usd"] = 50.0
+    (run_dir / "run.json").write_text(json.dumps(state))
+    assert harness.orchestrate.main(["run", "--run-dir", str(run_dir)]) == 2
+    refused = [e for e in harness.events(run_dir) if e["event"] == "implementation_refused"]
+    assert refused[-1]["reason"] == "cost limits changed after approval"
+
+
+# --- Capstone execution controls: protected paths -----------------------------------
+
+def test_every_session_denies_file_tools_on_credentials_proc_and_evidence(harness):
+    code, run_dir, _ = _run_and_state(harness, _tester("PASS"), review=True)
+    assert code == 0
+    home = str(Path.home().resolve() if Path.home().exists() else Path.home())
+    runs = str((harness.repo().parent / "runs").resolve())
+    for call in harness.calls():
+        argv = call["argv"]
+        denied = argv[argv.index("--disallowedTools") + 1].split(",")
+        for path in (f"{home}/.claude", "/proc", runs):
+            for tool in ("Read", "Edit", "Write"):
+                assert f"{tool}(/{path})" in denied and f"{tool}(/{path}/**)" in denied, (call["role"], tool, path)
+        role = "reviewer" if call["role"] == REVIEWER_AGENT else call["role"]
+        assert argv[argv.index("--allowedTools") + 1].split(",") == harness.orchestrate.ROLE_PROFILES[role]["allowed"]
+
+
+# --- Capstone execution controls: test containment (E-4) ----------------------------
+
+CONTAINED_SHELL = REPO_ROOT / "scripts" / "contained_test_shell.py"
+
+
+def test_only_the_tester_runs_npm_scripts_through_the_contained_shell(tmp_path):
+    orchestrate = _module()
+    tester = orchestrate.child_environment("tester", tmp_path)
+    assert tester["npm_config_script_shell"] == str(CONTAINED_SHELL)
+    assert tester["CONTAINMENT_AUDIT_LOG"] == str(tmp_path / "hook-audit" / "test-containment-log.jsonl")
+    for role in ("planner", "implementer", "reviewer", "project-manager"):
+        env = orchestrate.child_environment(role, tmp_path)
+        assert "CONTAINMENT_AUDIT_LOG" not in env
+        assert env.get("npm_config_script_shell") != str(CONTAINED_SHELL)
+
+
+def test_contained_pass_completes_and_records_the_containment_check(harness):
+    code, run_dir, state = _run_and_state(harness, _tester("PASS"))
+    assert code == 0 and state["status"] == "complete"
+    tester = next(e for e in state["executions"] if e["role"] == "tester")
+    assert tester["containment"]["contained_runs"] == 1 and tester["containment"]["refused"] == []
+    assert tester["containment"]["uids"] == [65534]
+
+
+@pytest.mark.parametrize("result", ["PASS", "FAIL"])
+def test_test_command_without_a_containment_record_escalates(harness, result):
+    code, _, state = _run_and_state(harness, _tester(result, bash=({**EXACT_RUN, "contained": False},)),
+                                    _tester("PASS"))
+    assert code == 1 and state["status"] == "escalated"
+    assert "without a test containment record" in state["status_reason"]
+    assert [e["role"] for e in state["executions"]] == ["planner", "implementer", "tester"]
+
+
+def test_refused_containment_escalates_instead_of_routing_back(harness):
+    refused = {**EXACT_RUN, "is_error": True, "output": "contained_test_shell: refused",
+               "containment_refused": "credential material is readable by the contained user"}
+    code, _, state = _run_and_state(harness, _tester("FAIL", bash=(refused,)), _tester("PASS"))
+    assert code == 1 and state["status"] == "escalated"
+    assert "test containment refused" in state["status_reason"]
+    assert [e["role"] for e in state["executions"]] == ["planner", "implementer", "tester"]
+
+
+@pytest.mark.parametrize("probe, expected", [("reachable", "escalated"), ("blocked", "complete")])
+def test_dedicated_container_requires_network_blocked_tests(harness, probe, expected):
+    harness.orchestrate.EXECUTION_BOUNDARY = "dedicated-container"
+    code, _, state = _run_and_state(harness, _tester("PASS", bash=({**EXACT_RUN, "network_probe": probe},)))
+    assert state["status"] == expected
+    if expected == "escalated":
+        assert "not network-blocked" in state["status_reason"]
+
+
+# The contained shell itself: real privilege drop, so these need root.
+needs_root = pytest.mark.skipif(os.geteuid() != 0, reason="the contained shell drops privileges from root")
+
+
+def _contained(script, tmp_path, **env):
+    log = tmp_path / "containment.jsonl"
+    base = {"PATH": os.environ["PATH"], "CONTAINMENT_AUDIT_LOG": str(log),
+            "CAPSTONE_ORCHESTRATOR_HOME": str(tmp_path / "home"),
+            "CAPSTONE_TEST_PROBE_ADDRESS": "127.0.0.1:9"}
+    run = subprocess.run([sys.executable, "-I", str(CONTAINED_SHELL), "-c", script],
+                         capture_output=True, text=True, env={**base, **env}, timeout=60)
+    records = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+    return run, records
+
+
+@needs_root
+def test_contained_shell_drops_root_and_scrubs_the_environment(tmp_path):
+    run, records = _contained('id -u; id -G; env | cut -d= -f1 | sort | tr "\\n" " "', tmp_path,
+                              ANTHROPIC_API_KEY="sk-test-not-real", CLAUDE_CODE_OAUTH_TOKEN="not-real")
+    assert run.returncode == 0, run.stderr
+    uid, groups, names = run.stdout.splitlines()
+    assert uid == "65534" and groups == "65534"
+    assert "ANTHROPIC_API_KEY" not in names and "CLAUDE_CODE_OAUTH_TOKEN" not in names
+    assert "CONTAINMENT_AUDIT_LOG" not in names
+    assert records[-1]["event"] == "test_contained" and records[-1]["no_new_privs"] is True
+
+
+@needs_root
+def test_contained_shell_cannot_read_a_root_only_credential(tmp_path):
+    secret = tmp_path / "home" / ".claude" / ".credentials.json"
+    secret.parent.mkdir(parents=True)
+    secret.write_text("not-a-real-token")
+    secret.chmod(0o600)
+    run, records = _contained(f'cat "{secret}" 2>/dev/null && echo LEAKED || echo denied', tmp_path)
+    assert run.stdout.strip() == "denied"
+    assert records[-1]["event"] == "test_contained" and records[-1]["credential_paths_readable"] == []
+    assert str(secret) in records[-1]["credential_paths_checked"]
+    assert "not-a-real-token" not in json.dumps(records)
+
+
+@needs_root
+def test_contained_shell_refuses_when_a_credential_is_readable(tmp_path):
+    import tempfile
+    open_dir = Path(tempfile.mkdtemp(dir="/tmp"))
+    try:
+        open_dir.chmod(0o755)
+        secret = open_dir / ".claude" / ".credentials.json"
+        secret.parent.mkdir()
+        secret.parent.chmod(0o755)
+        secret.write_text("not-a-real-token")
+        secret.chmod(0o644)
+        run, records = _contained("echo SHOULD-NOT-RUN", tmp_path, CAPSTONE_ORCHESTRATOR_HOME=str(open_dir))
+        assert run.returncode == 126 and "SHOULD-NOT-RUN" not in run.stdout
+        assert records[-1]["event"] == "containment_refused"
+        assert str(secret) in records[-1]["credential_paths_readable"]
+        assert "not-a-real-token" not in json.dumps(records)
+    finally:
+        subprocess.run(["rm", "-rf", str(open_dir)], check=True)
+
+
+@needs_root
+def test_contained_shell_refuses_when_policy_is_blocked_but_network_is_reachable(tmp_path):
+    import socket
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        address = f"127.0.0.1:{listener.getsockname()[1]}"
+        run, records = _contained("echo SHOULD-NOT-RUN", tmp_path, CAPSTONE_TEST_NETWORK_POLICY="blocked",
+                                  CAPSTONE_TEST_PROBE_ADDRESS=address)
+    assert run.returncode == 126 and "SHOULD-NOT-RUN" not in run.stdout
+    assert records[-1]["event"] == "containment_refused" and records[-1]["network_probe"] == "reachable"
+
+
+@needs_root
+def test_contained_shell_records_unenforced_network_policy_honestly(tmp_path):
+    import socket
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        run, records = _contained("true", tmp_path,
+                                  CAPSTONE_TEST_PROBE_ADDRESS=f"127.0.0.1:{listener.getsockname()[1]}")
+    assert run.returncode == 0
+    assert records[-1]["network_policy"] == "not_enforced" and records[-1]["network_probe"] == "reachable"
+
+
+def test_contained_shell_refuses_without_root(tmp_path):
+    shell = [sys.executable, "-I", str(CONTAINED_SHELL), "-c", "echo SHOULD-NOT-RUN"]
+    if os.geteuid() == 0:
+        shell = ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups", *shell]
+    run = subprocess.run(shell, capture_output=True, text=True, env={"PATH": os.environ["PATH"]}, timeout=60)
+    assert run.returncode == 126 and "SHOULD-NOT-RUN" not in run.stdout
+    assert "not running as root" in run.stderr
+
+
+def test_entrypoint_allows_only_loopback_and_never_the_docker_dns_resolver():
+    """Static check of the run-container firewall; the live check is run-orchestration.sh verify."""
+    script = (REPO_ROOT / "scripts" / "orchestration-entrypoint.sh").read_text()
+    rules = [line.strip() for line in script.splitlines() if re.search(r"ip6?tables -w -I OUTPUT \d", line)]
+    v4 = [r for r in rules if r.lstrip("&").strip().startswith("iptables")]
+    v6 = [r for r in rules if "ip6tables" in r]
+    assert [re.search(r"OUTPUT (\d)", r).group(1) for r in v4] == ["1", "2", "3"]
+    assert '-d "$DOCKER_DNS" -j REJECT' in v4[0] and 'DOCKER_DNS="127.0.0.11"' in script
+    assert "-o lo -d 127.0.0.0/8 -j ACCEPT" in v4[1]
+    assert v4[2].endswith('"${owner[@]}" -j REJECT \\')
+    assert "OUTPUT 1" in v6[0] and "-o lo -d ::1/128 -j ACCEPT" in v6[0]
+    assert "OUTPUT 2" in v6[1] and '"${owner[@]}" -j REJECT' in v6[1]
+    assert all('"${owner[@]}"' in r for r in rules)  # every rule is scoped to the contained uid
+    # The entrypoint refuses to start unless loopback works and external and DNS are blocked.
+    for condition in ('[ "$loopback" = "open" ]', '[ "$external" = "blocked" ]', '[ "$dns" = "blocked" ]'):
+        assert condition in script
+    assert script.rstrip().splitlines()[-1].startswith("exec setpriv --bounding-set=-net_admin,-net_raw")
+
+
+def test_boundary_verification_checks_loopback_external_dns_credentials_and_npm():
+    source = (REPO_ROOT / "scripts" / "verify_execution_boundary.py").read_text()
+    for name in ("tests_loopback_permitted", "tests_external_network_blocked", "tests_dns_blocked",
+                 "tests_network_blocked", "tests_cannot_read_credentials", "tests_credential_read_attempts_denied",
+                 "tests_get_no_credential_variables", "authorized_test_command_works_contained"):
+        start = source.index(f'check("{name}"')
+        following = source.find("check(", start + 1)
+        call = source[start:following if following != -1 else len(source)]
+        assert "required=False" not in call, f"{name} must be a required check"
+
+
+def test_run_with_execution_controls_stays_readable_by_the_capstone_evaluator(harness):
+    """run.json gains limits, budgets and containment; the evaluator must still read it."""
+    code, run_dir, state = _run_and_state(harness, _tester("PASS"), review=True)
+    assert code == 0 and "limits" in state
+    run = subprocess.run([sys.executable, str(REPO_ROOT / "eval" / "capstone" / "evaluate_orchestrated_run.py"),
+                          str(run_dir)], capture_output=True, text=True, timeout=120)
+    report = json.loads(run.stdout)
+    by_name = {c["check"]: c["passed"] for c in report["checks"]}
+    assert len(by_name) == 13
+    # Checks that read the fields this change touches; the fake binary cannot
+    # produce MCP audit logs, so MCP-dependent checks are not asserted here.
+    for name in ("routing_order", "approval_before_implementation", "file_scope", "tool_authorization",
+                 "no_permission_denials", "tester_command_evidence", "tester_result_consistent",
+                 "retry_routing_consistent", "review_gate"):
+        assert by_name[name], (name, report)
+
+
+@pytest.mark.parametrize("args", [[], ["-x", "true"], ["-c"]], ids=["no-args", "wrong-flag", "no-script"])
+def test_contained_shell_rejects_anything_but_the_npm_shell_form(args):
+    run = subprocess.run([sys.executable, "-I", str(CONTAINED_SHELL), *args], capture_output=True,
+                         text=True, env={"PATH": os.environ["PATH"]}, timeout=60)
+    assert run.returncode == 126

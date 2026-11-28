@@ -27,6 +27,18 @@ each Tester attempt the orchestrator also checks the transcript. Any other Bash
 command, even a denied one, escalates the run, and a PASS without a successful
 exact TESTER_COMMAND call is never accepted.
 
+Execution controls (capstone E-4, E-5):
+- Every role is denied Read/Edit/Write on Claude credentials, /proc and the
+  runs directory (protected_paths()).
+- The Tester's npm runs the test script through scripts/contained_test_shell.py,
+  which drops to an unprivileged user with a minimal environment. A test run
+  without a containment record, or one the shell refused, escalates.
+- Each session gets `--max-budget-usd` (per-step budget, capped by the run
+  budget left); a budget stop escalates. Limits are recorded in run.json and
+  bound to the approval.
+- For the dedicated run container (network, credentials) see
+  scripts/run-orchestration.sh.
+
 Evidence for every run is written outside the repository under
 $ORCHESTRATION_RUNS_DIR (default ~/.marketradar/orchestration-runs):
 run.json (manifest, Module 3 harness shape), events.jsonl, one stream-json
@@ -34,6 +46,7 @@ transcript per execution, and mcp-audit/*.jsonl from the MCP servers.
 
 Usage:
     python3 scripts/orchestrate.py plan --task task.json [--model M] [--review]
+                                   [--step-budget-usd 0.60] [--run-budget-usd 2.00]
     python3 scripts/orchestrate.py approve --run-dir DIR --approved-by NAME
     python3 scripts/orchestrate.py run --run-dir DIR [--max-attempts 2]
     python3 scripts/orchestrate.py status --run-dir DIR
@@ -64,6 +77,32 @@ TOOLS_ROOT = Path(__file__).resolve().parent.parent  # harness and audit helpers
 MCP_CONFIG = REPO_ROOT / ".mcp.json"
 CLAUDE_BIN = os.environ.get("ORCHESTRATOR_CLAUDE_BIN", "claude")
 STEP_TIMEOUT_SECONDS = int(os.environ.get("ORCHESTRATOR_STEP_TIMEOUT", "900"))
+
+# Cost limits (capstone E-5), set from the preserved runs MR-CAP-001..005
+# (eval/capstone/evidence/*/run.json, `total_cost_usd` per execution):
+# - Largest single step observed: $0.2928 (MR-CAP-001 Tester). The per-step budget,
+#   $0.60, is about twice that: room for normal variation, while a runaway step
+#   (many extra turns) is stopped.
+# - Largest run observed: $0.8473 (MR-CAP-001, one attempt). A worst case with
+#   review and --max-attempts 2, built from the per-role maxima observed
+#   (Planner 0.2045, Implementer 0.2427, Reviewer 0.1448, Tester 0.2928, Project
+#   Manager 0.1073), is 0.2045 + 2 x 0.6803 + 0.1073 = $1.67. The per-run budget,
+#   $2.00, is about 1.2 times that.
+# `claude --max-budget-usd` stops a session only after the turn that crosses the
+# limit (a live probe on 2026-11-28 reported $0.0017 spent against a $0.0001
+# budget, subtype `error_max_budget_usd`), so both limits can be exceeded by up to
+# one turn. A step never gets more than the run budget that is left.
+DEFAULT_STEP_BUDGET_USD = 0.60
+DEFAULT_RUN_BUDGET_USD = 2.00
+BUDGET_EXCEEDED_SUBTYPE = "error_max_budget_usd"
+
+# Test containment (capstone E-4): the Tester's npm runs the test script through
+# this shell, which drops to an unprivileged user before Implementer-written
+# tests execute (scripts/contained_test_shell.py).
+CONTAINED_TEST_SHELL = TOOLS_ROOT / "scripts" / "contained_test_shell.py"
+# Set by scripts/run-orchestration.sh inside the dedicated run container.
+EXECUTION_BOUNDARY = os.environ.get("CAPSTONE_EXECUTION_BOUNDARY", "none")
+
 TESTER_COMMAND = "npm --prefix tracker-api test"
 TESTER_COMMAND_RULES = (
     "Command rules for this session (governance D18):\n"
@@ -295,10 +334,89 @@ def child_environment(role: str, run_dir: Path) -> dict[str, str]:
     })
     env.setdefault("STORAGE_STORE", str(_runs_root() / "storage-store.db"))
     env.setdefault("RETRIEVAL_REFERENCE_DIR", str(REPO_ROOT / ".memory" / "reference"))
+    if role == "tester":
+        # npm runs package scripts through script-shell; the authorized command
+        # string is unchanged. Environment config takes precedence over a
+        # project .npmrc (npm config precedence: CLI, env, project, user, global).
+        env["npm_config_script_shell"] = str(CONTAINED_TEST_SHELL)
+        env["CONTAINMENT_AUDIT_LOG"] = str(run_dir / "hook-audit" / "test-containment-log.jsonl")
     return env
 
 
-def child_command(role: str, prompt: str, model: str | None) -> list[str]:
+def containment_records(run_dir: Path, offset: int) -> tuple[list[dict], int]:
+    """Containment audit records written since `offset` bytes, and the new offset."""
+    path = run_dir / "hook-audit" / "test-containment-log.jsonl"
+    if not path.exists():
+        return [], offset
+    data = path.read_bytes()
+    records = []
+    for line in data[offset:].decode("utf-8", "replace").splitlines():
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError:
+            records.append({"event": "unparseable"})
+    return records, len(data)
+
+
+def containment_check(records: list[dict]) -> dict[str, Any]:
+    """Summary of one Tester attempt's containment records (capstone E-4)."""
+    contained = [r for r in records if r.get("event") == "test_contained"]
+    return {
+        "contained_runs": len(contained),
+        "refused": [r.get("reason", "unknown") for r in records if r.get("event") != "test_contained"],
+        "uids": sorted({r.get("uid") for r in contained if r.get("uid") is not None}),
+        "network_probe": sorted({r.get("network_probe") for r in contained if r.get("network_probe")}),
+        "credential_paths_readable": sorted({p for r in contained for p in r.get("credential_paths_readable", [])}),
+        "execution_boundary": EXECUTION_BOUNDARY,
+    }
+
+
+# --- cost limits ---------------------------------------------------------------
+
+def run_limits(state: dict) -> dict[str, Any]:
+    return state.get("limits") or {"step_budget_usd": DEFAULT_STEP_BUDGET_USD,
+                                   "run_budget_usd": DEFAULT_RUN_BUDGET_USD}
+
+
+def spent_usd(state: dict) -> float:
+    return sum(e.get("total_cost_usd") or 0 for e in state["executions"])
+
+
+def protected_paths() -> list[str]:
+    """Absolute paths no role's file tools may read or write.
+
+    Claude authentication material, process environments (/proc/<pid>/environ
+    holds any API key or OAuth token) and the orchestration runs directory
+    (evidence, approvals and the MCP store, which must be reached only through
+    the MCP servers). A live probe on 2026-11-28 showed a headless session
+    granted `Read` reading a file outside the repository when no deny rule
+    covered it, and the same read denied once a `Read(//path)` rule did.
+    """
+    home = Path.home()
+    paths = [home / ".claude", home / ".claude.json", Path("/proc"), _runs_root(),
+             Path("/claude-auth")]
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config_dir:
+        paths.append(Path(config_dir))
+    unique = []
+    for path in paths:
+        text = str(path.resolve() if path.exists() else path)
+        if text not in unique:
+            unique.append(text)
+    return unique
+
+
+def protected_path_rules() -> list[str]:
+    """Deny rules for protected_paths(); `//` marks an absolute path in Claude Code rules."""
+    rules = []
+    for path in protected_paths():
+        for tool in ("Read", "Edit", "Write"):
+            rules += [f"{tool}(/{path})", f"{tool}(/{path}/**)"]
+    return rules
+
+
+def child_command(role: str, prompt: str, model: str | None,
+                  budget_usd: float | None = None) -> list[str]:
     profile = ROLE_PROFILES[role]
     command = [
         CLAUDE_BIN, "-p", prompt,
@@ -306,26 +424,44 @@ def child_command(role: str, prompt: str, model: str | None) -> list[str]:
         "--mcp-config", str(MCP_CONFIG), "--strict-mcp-config",
         "--permission-mode", "dontAsk",
         "--allowedTools", ",".join(profile["allowed"]),
-        "--disallowedTools", ",".join(profile["disallowed"]),
+        "--disallowedTools", ",".join(profile["disallowed"] + protected_path_rules()),
         "--no-session-persistence", "--verbose", "--output-format", "stream-json",
     ]
+    if budget_usd is not None:
+        command += ["--max-budget-usd", f"{budget_usd:.4f}"]
     if model:
         command += ["--model", model]
     return command
 
 
 def run_role(run_dir: Path, state: dict, role: str, label: str, prompt: str) -> dict[str, Any]:
-    """Run one role in its own Claude Code process and record the execution."""
+    """Run one role in its own Claude Code process and record the execution.
+
+    The step gets the per-step budget or the run budget still left, whichever is
+    smaller. With no run budget left the role is not started: the returned
+    execution has `not_started` and `budget_exceeded` set and is not recorded
+    in run.json, because it has no transcript.
+    """
+    limits = run_limits(state)
+    remaining = limits["run_budget_usd"] - spent_usd(state)
+    if remaining <= 0:
+        _event(run_dir, "budget_exhausted", role=role, label=label,
+               spent_usd=round(spent_usd(state), 6), run_budget_usd=limits["run_budget_usd"])
+        return {"role": role, "label": label, "not_started": True, "budget_exceeded": True,
+                "exit_code": None, "status": None, "is_error": None, "files_changed": [],
+                "final_response": ""}
+    step_budget = round(min(limits["step_budget_usd"], remaining), 4)
     transcript = run_dir / f"{label}.jsonl"
     (run_dir / f"{label}.prompt.md").write_text(prompt, encoding="utf-8")
     before = snapshot(REPO_ROOT)
     started = _now()
-    _event(run_dir, "role_started", role=role, label=label, agent_role_env=role)
+    _event(run_dir, "role_started", role=role, label=label, agent_role_env=role,
+           budget_usd=step_budget)
     with open(transcript, "w", encoding="utf-8") as out, \
             open(run_dir / f"{label}.stderr.txt", "w", encoding="utf-8") as err:
         try:
             exit_code = subprocess.run(
-                child_command(role, prompt, state.get("model")),
+                child_command(role, prompt, state.get("model"), step_budget),
                 cwd=REPO_ROOT, env=child_environment(role, run_dir),
                 stdout=out, stderr=err, timeout=STEP_TIMEOUT_SECONDS,
             ).returncode
@@ -351,6 +487,8 @@ def run_role(run_dir: Path, state: dict, role: str, label: str, prompt: str) -> 
         "status": parsed.get("status"),
         "is_error": parsed.get("is_error"),
         "total_cost_usd": parsed.get("total_cost_usd"),
+        "budget_usd": step_budget,
+        "budget_exceeded": parsed.get("status") == BUDGET_EXCEEDED_SUBTYPE,
         "available_tools": parsed.get("available_tools"),
         "tool_calls": [
             {"tool": call["tool_name"], "is_error": call["is_error"]}
@@ -369,6 +507,20 @@ def run_role(run_dir: Path, state: dict, role: str, label: str, prompt: str) -> 
 
 def _succeeded(execution: dict) -> bool:
     return execution["exit_code"] == 0 and execution["status"] == "success" and not execution["is_error"]
+
+
+def _incomplete(run_dir: Path, state: dict, execution: dict, what: str) -> int:
+    """Finish a run whose role session did not complete.
+
+    A budget stop escalates to the human (it is a control decision, not a crash);
+    anything else is `failed`, as before.
+    """
+    if execution.get("budget_exceeded"):
+        limits = run_limits(state)
+        return _finish(run_dir, state, "escalated",
+                       f"{what} stopped by the cost budget (step ${limits['step_budget_usd']:.2f}, "
+                       f"run ${limits['run_budget_usd']:.2f}, spent ${spent_usd(state):.4f})")
+    return _finish(run_dir, state, "failed", f"{what} did not complete")
 
 
 # --- prompts (handoff-orchestrator-to-subagent.md template) -----------------
@@ -434,6 +586,12 @@ def cmd_plan(args) -> int:
         "expected_roles": ["planner", "implementer"] + (["reviewer"] if review else [])
                           + ["tester", "project-manager"],
         "review_required": review,
+        "limits": {
+            "step_budget_usd": float(getattr(args, "step_budget_usd", None) or DEFAULT_STEP_BUDGET_USD),
+            "run_budget_usd": float(getattr(args, "run_budget_usd", None) or DEFAULT_RUN_BUDGET_USD),
+            "step_timeout_seconds": STEP_TIMEOUT_SECONDS,
+        },
+        "execution_boundary": EXECUTION_BOUNDARY,
         "status": "planning", "created_at": _now(), "executions": [],
     }
     save_state(run_dir, state)
@@ -447,7 +605,7 @@ def cmd_plan(args) -> int:
     )
     execution = run_role(run_dir, state, "planner", "01-planner", prompt)
     if not _succeeded(execution):
-        return _finish(run_dir, state, "failed", "planner session did not complete successfully")
+        return _incomplete(run_dir, state, execution, "planner session")
     if execution["files_changed"]:
         return _finish(run_dir, state, "escalated",
                        f"planner changed files: {execution['files_changed']}")
@@ -474,6 +632,7 @@ def cmd_approve(args) -> int:
         "approved_by": args.approved_by, "approved_at": _now(),
         "plan_sha256": state["plan"]["sha256"], "approved_files": state["plan"]["files"],
         "review_required": bool(state.get("review_required", False)),
+        "limits": state.get("limits"),
     }
     _write_json(run_dir / "approval.json", approval)
     state["status"] = "approved"
@@ -500,6 +659,9 @@ def check_approval(run_dir: Path, state: dict) -> str | None:
     # Runs approved before the review stage existed have no flag: both default to False.
     if bool(approval.get("review_required", False)) != bool(state.get("review_required", False)):
         return "review requirement changed after approval"
+    # Runs approved before cost limits existed have neither: both are None.
+    if approval.get("limits") != state.get("limits"):
+        return "cost limits changed after approval"
     return None
 
 
@@ -515,6 +677,7 @@ def cmd_run(args) -> int:
     plan = (run_dir / "plan.md").read_text(encoding="utf-8")
     approved = state["approval"]["approved_files"]
     state["status"] = "running"
+    state.setdefault("limits", run_limits(state))["max_attempts"] = args.max_attempts
     save_state(run_dir, state)
 
     review = bool(state.get("review_required", False))
@@ -534,7 +697,7 @@ def cmd_run(args) -> int:
             findings, "The `### Changes Made`, `### Files Modified` and `### Notes` sections from your definition.",
         ))
         if not _succeeded(implementer):
-            return _finish(run_dir, state, "failed", f"implementer attempt {attempt} did not complete")
+            return _incomplete(run_dir, state, implementer, f"implementer attempt {attempt}")
         outside = [path for path in implementer["files_changed"] if path not in approved]
         if outside:
             return _finish(run_dir, state, "escalated",
@@ -550,7 +713,7 @@ def cmd_run(args) -> int:
                 implementer["final_response"], REVIEW_EXPECTED_OUTPUT,
             ))
             if not _succeeded(reviewer):
-                return _finish(run_dir, state, "failed", f"reviewer attempt {attempt} did not complete")
+                return _incomplete(run_dir, state, reviewer, f"reviewer attempt {attempt}")
             if reviewer["files_changed"]:
                 return _finish(run_dir, state, "escalated",
                                f"reviewer modified files: {reviewer['files_changed']}")
@@ -567,6 +730,7 @@ def cmd_run(args) -> int:
                 continue
             review_report = reviewer
 
+        _, containment_offset = containment_records(run_dir, 0)
         tester = run_role(run_dir, state, "tester", label(f"tester-{attempt}"), handoff(
             "tester", task["goal"], task["acceptance_criteria"],
             TESTER_COMMAND_RULES,
@@ -577,7 +741,7 @@ def cmd_run(args) -> int:
             "`### Failed Acceptance Criteria` sections from your definition.",
         ))
         if not _succeeded(tester):
-            return _finish(run_dir, state, "failed", f"tester attempt {attempt} did not complete")
+            return _incomplete(run_dir, state, tester, f"tester attempt {attempt}")
         if tester["files_changed"]:
             return _finish(run_dir, state, "escalated",
                            f"tester modified files: {tester['files_changed']}")
@@ -592,6 +756,23 @@ def cmd_run(args) -> int:
             return _finish(run_dir, state, "escalated",
                            f"tester attempt {attempt} ran or attempted Bash commands other than "
                            f"`{TESTER_COMMAND}`: {check['unauthorized']}")
+        records, _ = containment_records(run_dir, containment_offset)
+        containment = containment_check(records)
+        state["executions"][-1]["containment"] = containment
+        _event(run_dir, "test_containment_check", attempt=attempt, **containment)
+        if containment["refused"]:
+            return _finish(run_dir, state, "escalated",
+                           f"tester attempt {attempt}: test containment refused to run the tests: "
+                           f"{containment['refused']}")
+        if check["authorized_successes"] and not containment["contained_runs"]:
+            return _finish(run_dir, state, "escalated",
+                           f"tester attempt {attempt} ran `{TESTER_COMMAND}` without a test "
+                           "containment record (the tests may have run uncontained)")
+        if EXECUTION_BOUNDARY == "dedicated-container" and containment["contained_runs"] \
+                and containment["network_probe"] != ["blocked"]:
+            return _finish(run_dir, state, "escalated",
+                           f"tester attempt {attempt}: contained tests were not network-blocked "
+                           f"inside the dedicated container: {containment['network_probe']}")
         if result == "PASS" and not check["authorized_successes"]:
             return _finish(run_dir, state, "escalated",
                            f"tester attempt {attempt} reported PASS without a successful "
@@ -628,6 +809,8 @@ def cmd_run(args) -> int:
         "Requested final status: COMPLETE\n\n"
         f"Record the outcome with key `{outcome_key}`."
     ))
+    if manager.get("not_started") or manager.get("budget_exceeded"):
+        return _incomplete(run_dir, state, manager, "project-manager session")
     state["outcome_record"] = verify_outcome_record(run_dir, outcome_key)
     if not _succeeded(manager):
         return _finish(run_dir, state, "complete",
@@ -664,6 +847,13 @@ def cmd_status(args) -> int:
     return 0
 
 
+def _positive_usd(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("a budget must be a positive dollar amount")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -672,6 +862,10 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--model")
     plan.add_argument("--review", action="store_true",
                       help="add the Code Reviewer stage between Implementer and Tester")
+    plan.add_argument("--step-budget-usd", type=_positive_usd,
+                      help=f"per-session cost limit (default {DEFAULT_STEP_BUDGET_USD:.2f})")
+    plan.add_argument("--run-budget-usd", type=_positive_usd,
+                      help=f"whole-run cost limit, planning included (default {DEFAULT_RUN_BUDGET_USD:.2f})")
     approve = sub.add_parser("approve")
     approve.add_argument("--run-dir", required=True)
     approve.add_argument("--approved-by", required=True)

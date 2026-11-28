@@ -21,6 +21,8 @@ ENV PYTHONUNBUFFERED=1 \
 #   jq                             — parse/pretty-print JSON from MCP responses
 #   unzip / less / tree            — general file inspection
 #   iproute2 / net-tools / lsof    — inspect listening ports and network state
+#   iptables                       — capstone run container: blocks network for the
+#                                    contained test user (scripts/orchestration-entrypoint.sh)
 #   dnsutils                       — DNS lookup inside the container
 #   make                           — run Makefiles in lesson starter kits
 RUN apt-get update && apt-get install -y \
@@ -43,6 +45,7 @@ RUN apt-get update && apt-get install -y \
     iproute2 \
     net-tools \
     lsof \
+    iptables \
     dnsutils \
     make \
     && rm -rf /var/lib/apt/lists/*
