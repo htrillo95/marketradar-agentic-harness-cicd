@@ -1201,11 +1201,44 @@ def test_boundary_verification_checks_loopback_external_dns_credentials_and_npm(
     source = (REPO_ROOT / "scripts" / "verify_execution_boundary.py").read_text()
     for name in ("tests_loopback_permitted", "tests_external_network_blocked", "tests_dns_blocked",
                  "tests_network_blocked", "tests_cannot_read_credentials", "tests_credential_read_attempts_denied",
-                 "tests_get_no_credential_variables", "authorized_test_command_works_contained"):
+                 "tests_get_no_credential_variables", "authorized_test_command_works_contained",
+                 "git_snapshot_after_contained_tests", "retrieval_vector_mode", "git_dir_read_only"):
         start = source.index(f'check("{name}"')
         following = source.find("check(", start + 1)
         call = source[start:following if following != -1 else len(source)]
         assert "required=False" not in call, f"{name} must be a required check"
+
+
+def test_every_session_denies_file_tools_on_the_repository_git_directory(harness):
+    code, _, _ = _run_and_state(harness, _tester("PASS"), review=True)
+    assert code == 0
+    git_dir = str((harness.repo() / ".git").resolve())
+    for call in harness.calls():
+        argv = call["argv"]
+        denied = argv[argv.index("--disallowedTools") + 1].split(",")
+        for tool in ("Read", "Edit", "Write"):
+            assert f"{tool}(/{git_dir})" in denied and f"{tool}(/{git_dir}/**)" in denied, (call["role"], tool)
+
+
+def test_launcher_mounts_git_read_only_after_the_read_write_workspace():
+    script = (REPO_ROOT / "scripts" / "run-orchestration.sh").read_text()
+    workspace = script.index('-v "${REPO_ROOT}:/workspace:rw"')
+    git_ro = script.index('-v "${REPO_ROOT}/.git:/workspace/.git:ro"')
+    assert git_ro > workspace  # the later, more specific mount wins
+    assert 'if [ ! -d "${REPO_ROOT}/.git" ]' in script  # refuses a gitfile it cannot mount read-only
+
+
+def test_boundary_vector_probe_uses_the_real_retrieval_server_and_requires_vector_mode():
+    """The E-6 retrieval check must not pass on keyword fallback or a lowered threshold."""
+    spec = importlib.util.spec_from_file_location("_verify_boundary", REPO_ROOT / "scripts" / "verify_execution_boundary.py")
+    verify = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(verify)
+    assert "mcp-servers/retrieval/server.py" in verify.RETRIEVAL_PROBE and "PythonStdioTransport" in verify.RETRIEVAL_PROBE
+    assert "RETRIEVAL_SIMILARITY_THRESHOLD" not in (REPO_ROOT / "scripts" / "verify_execution_boundary.py").read_text()
+    source = (REPO_ROOT / "scripts" / "verify_execution_boundary.py").read_text()
+    call = source[source.index('check("retrieval_vector_mode"'):]
+    assert 'top.get("retrieval_method") == "vector"' in call and '"via vector" in success[-1]["detail"]' in call
+    assert "module.snapshot(" in verify.SNAPSHOT_PROBE
 
 
 def test_run_with_execution_controls_stays_readable_by_the_capstone_evaluator(harness):

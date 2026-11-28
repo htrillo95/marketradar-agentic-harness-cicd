@@ -1,12 +1,19 @@
 # Execution Boundary Verification: 2026-11-28
 
-Host-side check of the capstone run container (governance v1.9.0; workflow spec E-1 to E-4).
+Host-side checks of the capstone run container (governance v1.9.0 to v1.9.2; workflow spec E-1 to E-4 and E-6).
+
+This record covers two host checks run on the same day:
+- **Check 1:** the original 14 required checks.
+- **Check 2 (E-6 preparation):** all 17 required checks, adding `git_dir_read_only`, `git_snapshot_after_contained_tests` and `retrieval_vector_mode`. See "Check 2" below.
+
+The sections up to "Earlier attempt" describe check 1.
 
 ## Provenance
 
 - **Who ran it:** the repository owner, on their Docker host.
 - **How it was recorded:** transcribed from the owner's report of the output. **The raw JSON output is not stored in this repository.**
-- **Code checked:** the uncommitted working tree on branch `capstone/milestone-3-evidence` (HEAD `7e1e402` plus the execution-controls changes). The commit that will contain these scripts is not yet known.
+- **Code checked:** the working tree on branch `capstone/milestone-3-evidence` at the time, HEAD `7e1e402` plus the execution-controls changes. Those changes were committed afterwards, unchanged, as `109bee9` ("capstone: add execution boundary, test containment and budget controls").
+- **Later additions:** `git_dir_read_only`, `git_snapshot_after_contained_tests` and `retrieval_vector_mode` were added to `scripts/verify_execution_boundary.py` after `109bee9`, in E-6 preparation. They ran in check 2.
 - **What it is:** a boundary check. It made no model call and started no orchestration.
 
 ## Command
@@ -85,11 +92,34 @@ The firewall was then changed:
 
 The result above is from the re-run after that change.
 
-## Not verified by this check
+## Check 2: E-6 preparation (17 required checks)
+
+- **Who ran it:** the repository owner, on the same macOS host with Docker Desktop.
+- **Command:** `scripts/run-orchestration.sh verify`. The image was unchanged since check 1.
+- **Code checked:** the working tree with the E-6 preparation changes: the `.git` deny rule and read-only mount, and the three new checks. Those changes were committed afterwards, unchanged, in the commit "capstone: prepare E-6 live verification and harden git access".
+- **How it was recorded:** transcribed from the owner's report. The owner saved the complete JSON output on the host at `/tmp/marketradar-e6-host-verification.json`. **It is not stored in this repository**, and macOS clears `/tmp` on restart.
+
+**Result: overall `"passed": true`; all 17 required checks passed.** The three new checks:
+
+| Check | Reported result |
+|---|---|
+| `git_dir_read_only` | Passed. `.git` is not writable, even by root, in the run container. |
+| `git_snapshot_after_contained_tests` | Passed: 395 files hashed by the orchestrator's `snapshot()` right after the contained test run. G17 did not occur in this check. |
+| `retrieval_vector_mode` | Passed. The real retrieval MCP server process, started over stdio as the planner role, returned `lesson-source-adapter-isolation#0` with similarity 0.700, and its audit log recorded "via vector". |
+
+The other results:
+- **`authorized_test_command_works_contained`:** 43/43.
+- **The informational `tests_cannot_write_workspace`:** failed again, as in check 1. The workspace-write limitation is unchanged. `.git` itself is now read-only, but the rest of the workspace stays writable by uid 65534 on Docker Desktop.
+
+**What `retrieval_vector_mode` does and does not show:**
+- **It shows** that the vector backend works in the dedicated run container: sqlite-vec loads, the cached all-MiniLM-L6-v2 model loads, and an above-threshold match is returned and audited "via vector". The 0.65 threshold is unchanged.
+- **It does not show** vector retrieval inside an agent session. That depends on the agents' own queries. Offline scoring of the 19 agent queries in MR-CAP-001 to 005 gave 0/19 at or above 0.65.
+
+## Not verified by these checks
 
 - **No live orchestration** has run inside the run container. That means the Claude Code sessions' authentication there, the agents' file-tool deny rules in a full run, and the containment record from a real Tester session.
 - **Live budget enforcement.** It is covered by deterministic tests and one single-session CLI probe only.
-- **Vector retrieval.** All recorded capstone retrievals used keyword fallback.
+- **Vector retrieval inside an agent session.** All recorded capstone retrievals used keyword fallback. The backend itself is verified (check 2).
 - **Behaviour on a Linux Docker host.**
-- **Whether the displayed-ownership side effect above** breaks the orchestrator's post-Tester snapshot in a live run.
+- **Whether the displayed-ownership side effect above** breaks the orchestrator's post-Tester snapshot in a live run. The snapshot succeeded after contained tests in check 2, but a live run was not tested.
 - **Domain-level egress filtering** for the Claude Code processes, which is not provided.

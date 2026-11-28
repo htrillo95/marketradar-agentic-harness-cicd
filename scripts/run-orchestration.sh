@@ -16,7 +16,7 @@
 # Boundary of each container (reuses the course image and run-agent.sh's
 # mount conventions):
 # - Filesystem: the repository read-write at /workspace (the Implementer edits
-#   it); .memory/knowledge and .memory/reference read-only; run evidence in a
+#   it), except .git, which is read-only; .memory/knowledge and .memory/reference read-only; run evidence in a
 #   host directory mounted under /root (mode 0700), out of reach of the
 #   contained test user. No other host path, no Docker socket, no published
 #   ports, no Slack or Gmail credentials, and the image entrypoint that
@@ -69,12 +69,22 @@ esac
 
 mkdir -p "$HOST_RUNS_DIR"
 
+# .git is mounted read-only over the read-write workspace, so neither agents
+# nor the contained tests (which can write the workspace on Docker Desktop) can
+# plant hooks or config that would run at the owner's next git command. The
+# orchestrator only reads git (`git ls-files` for its file-scope snapshot).
+if [ ! -d "${REPO_ROOT}/.git" ]; then
+  echo "${REPO_ROOT}/.git is not a directory (worktree or submodule checkout?); it cannot be mounted read-only." >&2
+  exit 1
+fi
+
 ARGS=( run --rm -i
   --cap-add NET_ADMIN
   --security-opt no-new-privileges
   --entrypoint /workspace/scripts/orchestration-entrypoint.sh
   -w /workspace
   -v "${REPO_ROOT}:/workspace:rw"
+  -v "${REPO_ROOT}/.git:/workspace/.git:ro"
   -v "${REPO_ROOT}/.memory/knowledge:/workspace/.memory/knowledge:ro"
   -v "${REPO_ROOT}/.memory/reference:/workspace/.memory/reference:ro"
   -v "${HOST_RUNS_DIR}:${CONTAINER_RUNS_DIR}"

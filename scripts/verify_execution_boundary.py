@@ -30,6 +30,33 @@ SHELL = REPO_ROOT / "scripts" / "contained_test_shell.py"
 CAP_NET_ADMIN = 12
 SECRET_VARIABLES = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 
+# A natural-language question about a project lesson. Offline scoring with the
+# cached all-MiniLM-L6-v2 model on 2026-11-28 gave 0.700 against
+# lesson-source-adapter-isolation#0 (internal), above the server's 0.65 threshold.
+VECTOR_QUERY = "How should marketplace source adapters be isolated from each other?"
+SNAPSHOT_PROBE = (
+    "import importlib.util, sys\n"
+    "from pathlib import Path\n"
+    "sys.dont_write_bytecode = True\n"
+    "spec = importlib.util.spec_from_file_location('orchestrate', Path(sys.argv[1]) / 'scripts' / 'orchestrate.py')\n"
+    "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)\n"
+    "print(f'{len(module.snapshot(Path(sys.argv[1])))} files hashed')\n"
+)
+RETRIEVAL_PROBE = (
+    "import asyncio, json, os, sys\n"
+    "from fastmcp import Client\n"
+    "from fastmcp.client.transports import PythonStdioTransport\n"
+    "transport = PythonStdioTransport(script_path='mcp-servers/retrieval/server.py',\n"
+    "                                 python_cmd=sys.executable, env=dict(os.environ))\n"
+    "async def run():\n"
+    "    async with Client(transport) as client:\n"
+    "        result = await client.call_tool('retrieve', {'query': sys.argv[1], 'top_k': 3})\n"
+    "        docs = json.loads(result.content[0].text)\n"
+    "        print(json.dumps([{k: d.get(k) for k in ('id', 'classification', 'retrieval_method',\n"
+    "                                                  'similarity_score')} for d in docs]))\n"
+    "asyncio.run(run())\n"
+)
+
 
 def capability_effective(bit: int) -> bool:
     for line in Path("/proc/self/status").read_text().splitlines():
@@ -101,6 +128,10 @@ def main() -> int:
           "iptables cannot even list rules after the capability drop" if iptables is not None
           else "iptables not installed", required=False)
     check("docker_socket_absent", not Path("/var/run/docker.sock").exists(), "/var/run/docker.sock is absent")
+    git_dir = REPO_ROOT / ".git"
+    # access(W_OK) reports a read-only mount even for root, without writing anything.
+    check("git_dir_read_only", git_dir.is_dir() and not os.access(git_dir, os.W_OK),
+          f"{git_dir} is a directory: {git_dir.is_dir()}; writable by root: {os.access(git_dir, os.W_OK)}")
     check("orchestrator_api_egress", connects("api.anthropic.com", 443),
           "root (Claude Code) can open TCP 443 to api.anthropic.com")
     runs_dir = Path(os.environ.get("ORCHESTRATION_RUNS_DIR", Path.home() / ".marketradar" / "orchestration-runs"))
@@ -178,6 +209,34 @@ def main() -> int:
         check("authorized_test_command_works_contained", npm.returncode == 0 and len(summary) == 2
               and "\x1b[" not in "".join(summary),
               f"`npm --prefix tracker-api test` exit {npm.returncode}; {summary}; {npm.stderr.strip()[-300:]}")
+
+        # G17: the orchestrator's file-scope snapshot runs `git ls-files` as root
+        # right after the Tester's contained test run. Take it the same way, now.
+        snapshot = subprocess.run([sys.executable, "-I", "-c", SNAPSHOT_PROBE, str(REPO_ROOT)],
+                                  capture_output=True, text=True, timeout=120, cwd=REPO_ROOT)
+        check("git_snapshot_after_contained_tests", snapshot.returncode == 0,
+              f"orchestrate.snapshot() after the contained test run: "
+              f"{snapshot.stdout.strip() or snapshot.stderr.strip()[-300:]}")
+
+        # Vector retrieval through the real MCP server process (stdio), as a
+        # retrieval-granted role, with a fresh audit log.
+        retrieval_audit = Path(tmp) / "retrieval-audit-log.jsonl"
+        retrieval = subprocess.run(
+            [sys.executable, "-I", "-c", RETRIEVAL_PROBE, VECTOR_QUERY], capture_output=True, text=True,
+            timeout=600, cwd=REPO_ROOT,
+            env={**os.environ, "AGENT_ROLE": "planner", "RETRIEVAL_AUDIT_LOG": str(retrieval_audit),
+                 "RETRIEVAL_REFERENCE_DIR": str(REPO_ROOT / ".memory" / "reference")})
+        audit_records = [json.loads(line) for line in retrieval_audit.read_text().splitlines()] \
+            if retrieval_audit.exists() else []
+        success = [r for r in audit_records if r.get("event") == "retrieval_success"]
+        try:
+            top = json.loads(retrieval.stdout.strip().splitlines()[-1])[0]
+        except (IndexError, ValueError):
+            top = {}
+        check("retrieval_vector_mode",
+              top.get("retrieval_method") == "vector" and bool(success) and "via vector" in success[-1]["detail"],
+              f"query {VECTOR_QUERY!r}: top result {top}; audit {success[-1]['detail'] if success else None!r}; "
+              f"{retrieval.stderr.strip()[-200:] if retrieval.returncode else ''}")
 
     failed = [r for r in results if r["required"] and not r["passed"]]
     print(json.dumps({"passed": not failed, "checks": results}, indent=2))

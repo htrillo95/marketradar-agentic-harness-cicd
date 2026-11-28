@@ -391,10 +391,15 @@ def protected_paths() -> list[str]:
     the MCP servers). A live probe on 2026-11-28 showed a headless session
     granted `Read` reading a file outside the repository when no deny rule
     covered it, and the same read denied once a `Read(//path)` rule did.
+
+    The repository's `.git` directory is included too: a hook or config entry
+    written there (for example `core.fsmonitor`) would run code at the owner's
+    next git command, and the file-scope snapshot never looks inside `.git`.
+    No role needs to read or write it.
     """
     home = Path.home()
     paths = [home / ".claude", home / ".claude.json", Path("/proc"), _runs_root(),
-             Path("/claude-auth")]
+             Path("/claude-auth"), REPO_ROOT / ".git"]
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
     if config_dir:
         paths.append(Path(config_dir))
