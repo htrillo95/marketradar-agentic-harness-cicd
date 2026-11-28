@@ -1,0 +1,18 @@
+{"timestamp": "2026-11-28T20:46:08.456147+00:00", "event": "run_created", "task_id": "MR-CAP-006"}
+{"timestamp": "2026-11-28T20:46:08.545879+00:00", "event": "role_started", "role": "planner", "label": "01-planner", "agent_role_env": "planner", "budget_usd": 0.6}
+{"timestamp": "2026-11-28T20:46:27.678060+00:00", "event": "role_finished", "role": "planner", "label": "01-planner", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-11-28T20:46:27.682043+00:00", "event": "run_awaiting_approval", "reason": "human approval required: python3 scripts/orchestrate.py approve --run-dir /root/.marketradar/orchestration-runs/MR-CAP-006-20261128T204608Z --approved-by <name>"}
+{"timestamp": "2026-11-28T20:58:35.073183+00:00", "event": "plan_approved", "approved_by": "Hector", "plan_sha256": "5196d7a1b0ece65240f545e86264d02f3e86a9e18c8f28836a1b7632a0644706", "review_required": true}
+{"timestamp": "2026-11-28T21:09:00.122418+00:00", "event": "role_started", "role": "implementer", "label": "02-implementer-1", "agent_role_env": "implementer", "budget_usd": 0.6}
+{"timestamp": "2026-11-28T21:09:19.572445+00:00", "event": "role_finished", "role": "implementer", "label": "02-implementer-1", "exit_code": 0, "status": "success", "files_changed": ["tracker-api/src/services/facebook-scraper.ts", "tracker-api/tests/services/facebook-scraper.test.ts"]}
+{"timestamp": "2026-11-28T21:09:19.631992+00:00", "event": "role_started", "role": "reviewer", "label": "03-reviewer-1", "agent_role_env": "reviewer", "budget_usd": 0.6}
+{"timestamp": "2026-11-28T21:09:36.673664+00:00", "event": "role_finished", "role": "reviewer", "label": "03-reviewer-1", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-11-28T21:09:36.674461+00:00", "event": "review_result", "attempt": 1, "verdict": "APPROVE", "explicit_verdict": "APPROVE", "high_findings": 0, "reasons": []}
+{"timestamp": "2026-11-28T21:09:36.735727+00:00", "event": "role_started", "role": "tester", "label": "04-tester-1", "agent_role_env": "tester", "budget_usd": 0.6}
+{"timestamp": "2026-11-28T21:09:54.054017+00:00", "event": "role_finished", "role": "tester", "label": "04-tester-1", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-11-28T21:09:54.055130+00:00", "event": "test_result", "attempt": 1, "result": "PASS"}
+{"timestamp": "2026-11-28T21:09:54.056235+00:00", "event": "tester_command_check", "attempt": 1, "unauthorized": [], "authorized_successes": 1, "parse_error": null}
+{"timestamp": "2026-11-28T21:09:54.056546+00:00", "event": "test_containment_check", "attempt": 1, "contained_runs": 1, "refused": [], "uids": [65534], "network_probe": ["blocked"], "credential_paths_readable": [], "execution_boundary": "dedicated-container"}
+{"timestamp": "2026-11-28T21:09:54.110776+00:00", "event": "role_started", "role": "project-manager", "label": "05-project-manager", "agent_role_env": "project-manager", "budget_usd": 0.6}
+{"timestamp": "2026-11-28T21:10:06.867017+00:00", "event": "role_finished", "role": "project-manager", "label": "05-project-manager", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-11-28T21:10:08.423505+00:00", "event": "run_complete", "reason": "tester PASS"}

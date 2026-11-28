@@ -42,7 +42,7 @@ export function buildMarketplaceSearchUrl(
     radius: String(params.radius),
   })
 
-  if (params.maxPrice) {
+  if (typeof params.maxPrice === 'number' && params.maxPrice > 0) {
     searchParams.set('maxPrice', String(params.maxPrice))
   }
 

@@ -74,6 +74,13 @@ describe('buildMarketplaceSearchUrl', () => {
       expect(buildUrl({ maxPrice }).searchParams.has('maxPrice')).toBe(false)
     })
 
+    it.each([
+      { label: '-1', maxPrice: -1 },
+      { label: 'NaN', maxPrice: NaN },
+    ])('omits maxPrice when it is $label', ({ maxPrice }) => {
+      expect(buildUrl({ maxPrice }).searchParams.has('maxPrice')).toBe(false)
+    })
+
     it('omits maxPrice when the key is not provided', () => {
       const url = new URL(buildMarketplaceSearchUrl({ ...baseParams }))
 
