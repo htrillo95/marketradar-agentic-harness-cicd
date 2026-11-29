@@ -12,7 +12,125 @@ Docker development environment for LaunchCode's **Agentic Programming** course, 
 - **Pre-configured agents** — autonomous sub-agents Claude Code can invoke for specialized tasks
 - **MarketRadar project** — the Module 3 Facebook Marketplace tracker and its evaluation harness, migrated in Module 4.1 (see [MarketRadar](#marketradar-migrated-from-module-3))
 
+> **Capstone reviewers:** start at [Capstone Quickstart](#capstone-quickstart). The [Quick Start](#quick-start) and the sections after it describe the Module 4.2 course environment (Slack, Gmail, Streamlit). The capstone does not need them.
+
+## Capstone Quickstart
+
+This section runs the governed MarketRadar pipeline: Planner → human approval → Implementer → Code Reviewer → Tester → Project Manager, inside a dedicated container.
+- **Scope and evidence:** `docs/capstone/workflow-spec.md`
+- **Preserved runs:** `eval/capstone/README.md`
+- **Boundary checks:** `docs/capstone/execution-boundary-verification.md`
+
+**Time:** a full setup from a fresh clone has **not been timed yet**. The image build installs PyTorch (CPU) and sentence-transformers, and is the longest step.
+
+### Prerequisites
+
+- **Docker** on macOS (Docker Desktop) or Linux, and **Git** and **bash** on the host. `scripts/run-orchestration.sh` is a bash script that runs on the Docker host; Windows is not supported by the launcher.
+- **Network access** to build the image and, on first use, to download the embedding model (about 90 MB).
+- **For the optional paid run only:** a Claude subscription (for `claude setup-token`) or an Anthropic API key.
+
+```bash
+docker --version && git --version && bash --version | head -1
+```
+
+### Free path (no model calls)
+
+Run every command from the repository root on the host.
+
+```bash
+# 1. Build the image (installs iptables, used by the run container's firewall)
+docker build -t agentic_engineer_4 .
+
+# 2. Install tracker-api dependencies inside the image. node_modules/ is not in Git,
+#    and installing in the container gives Linux binaries.
+docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
+  npm --prefix tracker-api ci
+
+# 3. Deterministic checks: the CI eval-gate suites, the policy suite and the pipeline-integrity check
+docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
+  python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py \
+  eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py \
+  eval/test_policy.py eval/test_governed_files.py -q
+docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
+  python3 scripts/check-pipeline-integrity.py
+
+# 4. Verify the execution boundary in the real run container (no credential needed)
+scripts/run-orchestration.sh verify
+
+# 5. Evaluate the preserved live run MR-CAP-006
+docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
+  python3 eval/capstone/evaluate_orchestrated_run.py eval/capstone/evidence/MR-CAP-006-20261128T204608Z
+
+# Optional: check the preserved evidence against its manifest
+(cd eval/capstone/evidence/MR-CAP-006-20261128T204608Z && shasum -a 256 -c ../MR-CAP-006-20261128T204608Z.sha256)
+```
+
+Expected results:
+- **Step 3:** all tests pass, and "Pipeline integrity check passed".
+- **Step 4:** a JSON report with `"passed": true` and 17 required checks. The informational `tests_cannot_write_workspace` fails on Docker Desktop (see Troubleshooting).
+- **Step 5:** 13 of 13 checks pass, with exit code 0.
+
+On Linux, use `sha256sum -c` in place of `shasum -a 256 -c`.
+
+### Optional paid path: one live orchestration
+
+This calls Claude models and costs money.
+- **Budget:** each run is capped at **$2.00** ($0.60 per agent session). The CLI checks the cap after each turn, so a stopped session can go over by up to one turn.
+- **Recorded costs:** MR-CAP-006 cost $0.33. Earlier recorded runs cost $0.53 to $0.85 (`docs/calibration-log.md`).
+- **Human step:** a person must approve the plan; agents cannot.
+
+```bash
+# Exactly one credential, in this shell only:
+export CLAUDE_CODE_OAUTH_TOKEN=...   # from `claude setup-token`, or
+# export ANTHROPIC_API_KEY=...
+
+# Plan (Planner only); stops for human approval and prints the run directory
+scripts/run-orchestration.sh plan --task eval/fixtures/<task>.json --review
+
+# Read the plan on the host before approving
+cat ~/.marketradar/orchestration-runs/<run-id>/plan.md
+
+# Approve (a person, not an agent), then run the remaining four roles
+scripts/run-orchestration.sh approve --run-dir /root/.marketradar/orchestration-runs/<run-id> --approved-by "<your name>"
+scripts/run-orchestration.sh run --run-dir /root/.marketradar/orchestration-runs/<run-id>
+
+# Evaluate the run where it was written on the host
+docker run --rm --entrypoint python3 -v "$PWD:/workspace" -v "$HOME/.marketradar/orchestration-runs:/runs:ro" \
+  -w /workspace agentic_engineer_4 eval/capstone/evaluate_orchestrated_run.py /runs/<run-id>
+```
+
+- **Task files:** use a new task file. The fixtures `orchestration-task-MR-CAP-001.json` to `MR-CAP-006.json` describe changes that are already committed.
+- **Runs directory:** keep it outside the repository; that is the default. The orchestrator compares workspace snapshots, so files appearing in the workspace during a run count as changes.
+
+### Parallel sessions
+
+What is isolated between runs:
+- **Run container:** each `scripts/run-orchestration.sh` command starts its own short-lived container (`docker run --rm`), with its own firewall rules.
+- **Evidence:** each run writes to its own directory, `<task_id>-<UTC timestamp>`, under the runs directory (default `~/.marketradar/orchestration-runs/`): `run.json`, transcripts, audit logs.
+
+What is shared:
+- **The repository workspace.** Every run container mounts the same checkout read-write at `/workspace`.
+- **The MCP storage database,** `storage-store.db` in the runs directory, where task outcomes are recorded under `task-outcome/<task_id>`.
+
+**Concurrent runs against the same checkout are not supported.** The orchestrator decides file scope by comparing snapshots of the shared workspace before and after each role. A second run's edits would appear as the first run's changes, causing false scope escalations or misattributed evidence. Run one orchestration at a time per checkout. Separate checkouts with separate runs directories (`MARKETRADAR_RUNS_DIR`) have not been tested.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `run-orchestration.sh runs on the Docker host, not inside a container.` | Run the launcher in a host terminal, not in a container shell. |
+| `iptables is not installed; rebuild the image` | The image predates the firewall. Rebuild with step 1. Build the image from this repository: the DockerHub image (`heatonresearch/agentic_engineer_4`) is the course image and may not include these changes. |
+| `could not install the IPv4 rules (is the container started with --cap-add NET_ADMIN?)` | Start the container through `scripts/run-orchestration.sh`, which adds `NET_ADMIN` for the entrypoint only. |
+| `… .git is not a directory …; it cannot be mounted read-only.` | Use a normal clone, not a Git worktree or submodule checkout. |
+| `Set exactly one of CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY in this shell.` | Export one credential, not both, before `plan` or `run`. |
+| HTTP 401 or "Not logged in · Please run /login", although `claude auth status` says `loggedIn: true` | `claude auth status` does not validate a token. The token is wrong: often truncated, or with a line break from copying. Create a new one with `claude setup-token` and export it on one line. |
+| `vitest: not found`, or the tests fail to start | Run step 2 to install `tracker-api` dependencies inside the image. |
+| `tests_cannot_write_workspace` fails in step 4 | Expected on Docker Desktop: its file sharing lets the contained test user write the workspace. The check is informational. The limitation is documented in `docs/capstone/workflow-spec.md` (E-4). |
+| The first `verify` or run is slow | The embedding model (about 90 MB) is downloaded into `.cache/` on first use. |
+
 ## Quick Start
+
+> Module 4.2 course environment (Slack, Gmail, Streamlit). For the capstone, use [Capstone Quickstart](#capstone-quickstart).
 
 Build and run locally:
 
