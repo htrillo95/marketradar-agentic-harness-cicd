@@ -72,3 +72,10 @@ Not available:
 
 - No Project Manager runs, baseline cycle time, token cost or harness scores exist, so no baseline or savings are stated.
 - No deterministic replacement has been implemented, integrated or measured.
+
+## Open risks
+
+Added 2026-11-29; the proposal above is unchanged.
+- **Some of the context above is out of date.** The Project Manager has since run in orchestrated capstone runs. In MR-CAP-001, MR-CAP-002, MR-CAP-005 and MR-CAP-006 it recorded `task-outcome/<task id>` with `write_entry(key, value)`, and the orchestrator read the record back (`eval/capstone/README.md`). So "zero recorded executions" and the D2 block on the storage write no longer describe this agent (`docs/step-classification.md`, "Project manager").
+- **Prerequisite 2 cannot be met by the current pipeline.** `scripts/orchestrate.py` starts the Project Manager only after a Tester PASS (and a review APPROVE, when review runs), with "Requested final status: COMPLETE". Failing and ambiguous cases never reach it in orchestrated runs, so the comparison the proposal requires cannot come from those runs.
+- **Prerequisite 1 is not implemented.** The orchestrator still passes the review and test outcomes as free text, not as structured verdicts.

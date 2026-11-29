@@ -46,3 +46,11 @@ Follows ADR-001 and ADR-002. Unlike those, only one step of the role is converte
 - No cost or latency measurements were taken for this conversion.
 - No baseline measurements of the original agent (runtime, token usage, or a direct output comparison) were collected, so no before-and-after improvement is claimed.
 - Integrated end-to-end regression check: pending (see Status).
+
+## Open risks
+
+Added 2026-11-29; the decision above is unchanged.
+- **No route exercises the converted step.** The required end-to-end regression is still not recorded. No orchestrated task routes to `dependency-auditor`, so capstone runs (MR-CAP-001 to MR-CAP-006) do not exercise this conversion (`docs/calibration-log.md`, "Module 4.3 — End-to-End Regression Status").
+- **No baseline.** The original agent's runtime, token usage and output were never measured, so no improvement can be claimed (see Evidence).
+- **Narrow real-input coverage.** The tests use hand-written fixtures. Real npm output was checked once, on 2026-11-17 (owner-reported). A change to the `npm audit --json` or `npm outdated --json` format would need re-evaluation (the review trigger in `docs/step-classification.md`).
+- **A human produces the inputs.** The wrapper `scripts/run-dependency-audit.sh` is run by a person, and the report is only as current as that run (see Consequences).
