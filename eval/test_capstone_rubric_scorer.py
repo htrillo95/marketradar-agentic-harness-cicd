@@ -303,7 +303,9 @@ def test_report_is_structured_json(scorer, tmp_path):
     report = json.loads(output.read_text())
     assert code == 0 and report["passed"] is True
     assert set(report) == {"scorer", "generated_at", "run_dir", "run_id", "rubric", "status", "reason",
-                           "review_required", "gate", "evidence", "judge", "scores", "passed"}
+                           "review_required", "gate", "source", "evidence", "judge", "judge_response",
+                           "scores", "passed"}
+    assert report["source"] is None and json.loads(report["judge_response"]) == judgment()
     assert report["rubric"]["sha256"] and report["judge"]["name"] == "response-file"
     assert set(report["scores"][0]) == {"code", "dimension", "score", "pass_threshold", "passed", "justification", "evidence"}
 
@@ -342,7 +344,9 @@ def _fake_claude(tmp_path, result):
 
 def test_claude_judge_passes_the_cost_limit_and_no_tools(scorer, tmp_path):
     binary, log = _fake_claude(tmp_path, {"type": "result", "subtype": "success", "is_error": False,
-                                          "result": json.dumps(judgment()), "total_cost_usd": 0.0123})
+                                          "result": json.dumps(judgment()), "total_cost_usd": 0.0123,
+                                          "session_id": "fake-session-123", "usage": {"input_tokens": 9},
+                                          "modelUsage": {"some-model-v1": {"costUSD": 0.0123}}})
     judge = scorer.ClaudeJudge(max_budget_usd=0.2, model="some-model", claude_bin=binary)
     report = scorer.score_run(RUN_006, judge)
     argv = json.loads(log.read_text())
@@ -351,6 +355,9 @@ def test_claude_judge_passes_the_cost_limit_and_no_tools(scorer, tmp_path):
     assert argv[argv.index("--tools") + 1] == "" and "--no-session-persistence" in argv
     assert argv[argv.index("--model") + 1] == "some-model"
     assert report["judge"]["cost_usd"] == 0.0123 and report["judge"]["max_budget_usd"] == 0.2
+    assert report["judge"]["model_used"] == ["some-model-v1"]
+    text = json.dumps(report)
+    assert "fake-session-123" not in text and "input_tokens" not in text  # no unrelated session metadata
 
 
 def test_claude_judge_budget_stop_is_an_error(scorer, tmp_path):
@@ -368,3 +375,221 @@ def test_claude_judge_rejects_a_non_positive_budget(scorer):
 def test_default_cost_limit_is_set(scorer):
     assert scorer.DEFAULT_MAX_BUDGET_USD == 0.25
     assert scorer.ClaudeJudge().meta["max_budget_usd"] == 0.25
+
+
+# --- revision-verified source evidence (temporary Git fixtures) ------------------------------
+
+import subprocess
+
+
+def _git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _fixture(tmp_path, base, source):
+    """A repository with two commits; each side maps path -> content (None: absent)."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    shas = []
+    for files in (base, source):
+        for path, content in files.items():
+            target = repo / path
+            if content is None:
+                if target.exists():
+                    target.unlink()
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "--allow-empty", "-m", "step")
+        shas.append(_git(repo, "rev-parse", "HEAD"))
+    return repo, shas[0], shas[1]
+
+
+def _edit(path, old, new, replace_all=False, is_error=False):
+    return {"tool_name": "Edit", "is_error": is_error,
+            "arguments": {"file_path": f"/workspace/{path}", "old_string": old, "new_string": new, "replace_all": replace_all}}
+
+
+def _write(path, content):
+    return {"tool_name": "Write", "is_error": False, "arguments": {"file_path": f"/workspace/{path}", "content": content}}
+
+
+def _impl(calls, changed):
+    return [({"label": "02-implementer-1", "files_changed": changed}, {"tool_calls": calls})]
+
+
+SRC, TEST = "pkg/src/a.ts", "pkg/tests/a.test.ts"
+
+
+def test_valid_reconstruction_verifies_and_records_hashes(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "if (x) {\n}\n", TEST: "it('a')\n", "pkg/store.ts": "rule\n"},
+                                  {SRC: "if (x > 0) {\n}\n", TEST: "it('a')\nit('b')\n"})
+    calls = [_edit(SRC, "if (x)", "if (x > 0)"), _edit(TEST, "it('a')\n", "it('a')\nit('b')\n")]
+    evidence, record = scorer.verify_source(repo, base, source, _impl(calls, [SRC, TEST]), [SRC, TEST], ["pkg/store.ts"])
+    assert record["base_revision"] == base and record["source_revision"] == source
+    assert [f["path"] for f in record["files"]] == sorted([SRC, TEST])
+    by_path = {f["path"]: f for f in evidence["source.files"]}
+    assert by_path[SRC]["content"] == "if (x > 0) {\n}\n"
+    import hashlib
+    assert by_path[SRC]["sha256"] == hashlib.sha256(b"if (x > 0) {\n}\n").hexdigest()
+    assert "-if (x) {" in evidence["source.diff"] and "+if (x > 0) {" in evidence["source.diff"]
+    assert evidence["source.context"][0]["content"] == "rule\n" and record["context"][0]["path"] == "pkg/store.ts"
+
+
+def test_short_revisions_resolve_to_full_commits(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    _, record = scorer.verify_source(repo, base[:8], source[:8], _impl([_edit(SRC, "a", "b")], [SRC]), [SRC])
+    assert record["base_revision"] == base and record["source_revision"] == source
+
+
+def test_write_creates_a_file_absent_at_base(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {TEST: "new test\n"})
+    evidence, _ = scorer.verify_source(repo, base, source, _impl([_write(TEST, "new test\n")], [TEST]), [TEST])
+    assert evidence["source.files"][0]["content"] == "new test\n"
+
+
+def test_replace_all_edit_is_replayed(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "x\nx\n"}, {SRC: "y\ny\n"})
+    scorer.verify_source(repo, base, source, _impl([_edit(SRC, "x", "y", replace_all=True)], [SRC]), [SRC])
+
+
+def test_failed_edit_calls_are_skipped(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    calls = [_edit(SRC, "zzz", "never", is_error=True), _edit(SRC, "a", "b")]
+    scorer.verify_source(repo, base, source, _impl(calls, [SRC]), [SRC])
+
+
+@pytest.mark.parametrize("base, source, calls, changed, message", [
+    ({SRC: "x\nx\n"}, {SRC: "y\nx\n"}, [_edit(SRC, "x", "y")], [SRC], "ambiguous"),
+    ({SRC: "a\n"}, {SRC: "b\n"}, [_edit(SRC, "missing", "b")], [SRC], "old_string not found"),
+    ({SRC: "a\n"}, {SRC: "b\nextra\n"}, [_edit(SRC, "a", "b")], [SRC], "does not match source revision"),
+    ({TEST: "t\n"}, {SRC: "b\n"}, [_edit(SRC, "a", "b")], [SRC], "does not exist at the base revision"),
+    ({SRC: "a\n"}, {SRC: None}, [_edit(SRC, "a", "b")], [SRC], "does not exist at source revision"),
+    ({SRC: "a\n"}, {SRC: "b\n"}, [_edit(SRC, "a", "b")], [SRC, TEST], "differ from measured files_changed"),
+    ({SRC: "a\n"}, {SRC: "b\n"}, [], [SRC], "no replayable Implementer edits"),
+    ({SRC: "a\n"}, {SRC: "b\n"}, [{"tool_name": "MultiEdit", "is_error": False,
+                                   "arguments": {"file_path": f"/workspace/{SRC}", "edits": []}}], [SRC], "cannot be replayed"),
+    ({SRC: "a\n"}, {SRC: "b\n"}, [{**_edit(SRC, "a", "b"), "arguments": {"file_path": "/etc/passwd", "old_string": "a",
+                                                                          "new_string": "b"}}], [SRC], "outside the repository"),
+])
+def test_invalid_reconstruction_fails_closed(scorer, tmp_path, base, source, calls, changed, message):
+    repo, b, s = _fixture(tmp_path, base, source)
+    with pytest.raises(scorer.ScorerError) as error:
+        scorer.verify_source(repo, b, s, _impl(calls, changed), changed)
+    assert error.value.status == "error_source" and message in error.value.reason
+
+
+def test_changed_file_outside_the_approved_list_fails(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    with pytest.raises(scorer.ScorerError) as error:
+        scorer.verify_source(repo, base, source, _impl([_edit(SRC, "a", "b")], [SRC]), [TEST])
+    assert "outside the approved list" in error.value.reason
+
+
+@pytest.mark.parametrize("which", ["base", "source"])
+def test_missing_commit_fails_closed(scorer, tmp_path, which):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    revs = {"base": base, "source": source, which: "0" * 40}
+    with pytest.raises(scorer.ScorerError) as error:
+        scorer.verify_source(repo, revs["base"], revs["source"], _impl([_edit(SRC, "a", "b")], [SRC]), [SRC])
+    assert error.value.status == "error_source"
+
+
+@pytest.mark.parametrize("rev", ["", "--all", "-x"])
+def test_option_like_revisions_are_rejected(scorer, tmp_path, rev):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    with pytest.raises(scorer.ScorerError):
+        scorer.verify_source(repo, rev, source, _impl([_edit(SRC, "a", "b")], [SRC]), [SRC])
+
+
+def test_missing_context_file_fails_closed(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    with pytest.raises(scorer.ScorerError) as error:
+        scorer.verify_source(repo, base, source, _impl([_edit(SRC, "a", "b")], [SRC]), [SRC], ["pkg/missing.ts"])
+    assert "context file" in error.value.reason
+
+
+def test_source_is_read_from_git_not_the_working_tree(scorer, tmp_path):
+    repo, base, source = _fixture(tmp_path, {SRC: "a\n"}, {SRC: "b\n"})
+    (repo / SRC).write_text("working tree edit that must be ignored\n")
+    evidence, _ = scorer.verify_source(repo, base, source, _impl([_edit(SRC, "a", "b")], [SRC]), [SRC])
+    assert evidence["source.files"][0]["content"] == "b\n"
+
+
+def test_only_one_revision_is_an_error(scorer):
+    report = scorer.score_run(RUN_006, FakeJudge(judgment()), base_revision="ac566ff")
+    assert report["status"] == "error_source" and report["passed"] is False
+
+
+@pytest.mark.parametrize("argv", [["--base-revision", "a"], ["--source-revision", "b"], ["--context-path", "x.ts"]])
+def test_cli_requires_both_revisions(scorer, argv):
+    with pytest.raises(SystemExit):
+        scorer.main([str(RUN_006), "--dry-run", *argv])
+
+
+# The real MR-CAP-006 commits are present in a full clone; CI's evaluation job uses a
+# shallow checkout, so these tests skip there.
+BASE_006, SOURCE_006 = "ac566ff", "1d3b3d5"
+_have_006 = all(subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{rev}^{{commit}}"],
+                               capture_output=True).returncode == 0 for rev in (BASE_006, SOURCE_006))
+needs_006 = pytest.mark.skipif(not _have_006, reason="MR-CAP-006 commits not in this clone (shallow checkout)")
+
+
+@needs_006
+def test_mr_cap_006_source_evidence_is_verified_and_reaches_the_judge(scorer):
+    judge = FakeJudge(judgment())
+    report = scorer.score_run(RUN_006, judge, base_revision=BASE_006, source_revision=SOURCE_006,
+                              context_paths=["tracker-api/src/store/searches.ts"])
+    assert report["status"] == "scored" and report["passed"] is True
+    hashes = {f["path"]: f["sha256"] for f in report["source"]["files"]}
+    assert hashes == {
+        "tracker-api/src/services/facebook-scraper.ts": "8160afea5ac55a6290d796779217c1ebbb03f92188477feab827223b5677354e",
+        "tracker-api/tests/services/facebook-scraper.test.ts": "5f2be849e8cb72974d3a1534e171f5a8cf4b60ee3d12d0aa49b400e4c5f0a6ec",
+    }
+    assert report["source"]["source_revision"].startswith("1d3b3d5")
+    prompt = judge.prompts[0]
+    assert "export function buildMarketplaceSearchUrl" in prompt      # full source under test
+    assert "input.maxPrice <= 0" in prompt                            # store rule for the Reviewer's NaN finding
+    assert "source.diff" in prompt and "source.context" in prompt
+
+
+@needs_006
+def test_mr_cap_006_against_the_wrong_source_revision_is_rejected(scorer):
+    judge = FakeJudge(judgment())
+    report = scorer.score_run(RUN_006, judge, base_revision=BASE_006, source_revision=BASE_006)
+    assert report["status"] == "error_source" and "does not match" in report["reason"] and judge.prompts == []
+
+
+# --- raw response and output protection -----------------------------------------------------------
+
+def test_raw_judge_response_is_kept_when_validation_fails(scorer):
+    report = scorer.score_run(RUN_006, FakeJudge("I think it is fine, 4/4 everywhere."))
+    assert report["status"] == "invalid_judgment" and report["passed"] is False
+    assert report["judge_response"] == "I think it is fine, 4/4 everywhere."
+
+
+def test_output_never_overwrites_an_existing_file(scorer, tmp_path, capsys):
+    existing = tmp_path / "report.json"
+    existing.write_text("keep me")
+    response = tmp_path / "scores.json"
+    response.write_text(json.dumps(judgment()))
+    code = scorer.main([str(RUN_006), "--judge", "response-file", "--judge-response", str(response), "--output", str(existing)])
+    assert code == 2 and existing.read_text() == "keep me" and "already exists" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("where", ["evidence_root", "run_dir"])
+def test_output_inside_preserved_evidence_is_refused(scorer, tmp_path, capsys, where):
+    run = RUN_006 if where == "evidence_root" else _copy_run(tmp_path)
+    target = (scorer.EVIDENCE_ROOT / "rubric-report.json") if where == "evidence_root" else (run / "rubric-report.json")
+    code = scorer.main([str(run), "--dry-run", "--output", str(target)])
+    assert code == 2 and not target.exists() and "inside preserved evidence" in capsys.readouterr().err
+
+
+def test_output_to_a_new_path_is_written(scorer, tmp_path):
+    target = tmp_path / "out" / "report.json"
+    target.parent.mkdir()
+    assert scorer.main([str(RUN_006), "--dry-run", "--output", str(target)]) == 0
+    assert json.loads(target.read_text())["status"] == "dry_run"

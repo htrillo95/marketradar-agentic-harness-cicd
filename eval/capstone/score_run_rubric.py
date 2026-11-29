@@ -35,9 +35,12 @@ Usage:
     python3 eval/capstone/score_run_rubric.py RUN_DIR --dry-run
     python3 eval/capstone/score_run_rubric.py RUN_DIR --judge response-file --judge-response scores.json
     python3 eval/capstone/score_run_rubric.py RUN_DIR --judge claude [--model M] [--max-budget-usd 0.25]
+    Add --base-revision B --source-revision S [--context-path P ...] to include
+    revision-verified source files (see verify_source()).
 
 Exit status: 0 passed; 1 scored but failed, or refused (not an acceptance run,
-gate failed); 2 error (evidence, judge or judgment invalid).
+gate failed); 2 error (evidence, source verification, judge or judgment invalid,
+or an --output path that exists or is inside preserved evidence).
 """
 
 from __future__ import annotations
@@ -65,6 +68,9 @@ MAX_EVIDENCE_CHARS = 200_000   # larger bundles are refused, not truncated
 MIN_JUSTIFICATION_CHARS = 20
 BUDGET_EXCEEDED_SUBTYPE = "error_max_budget_usd"
 REQUIRED_ROLES = ("implementer", "reviewer", "tester", "project-manager")
+EVIDENCE_ROOT = CAPSTONE_DIR / "evidence"
+# Orchestrated sessions see the repository at /workspace (run container and dev container).
+WORKSPACE_PREFIX = "/workspace"
 
 
 class ScorerError(Exception):
@@ -217,6 +223,125 @@ def build_evidence(run_dir: Path, state: dict) -> dict[str, Any]:
     return bundle
 
 
+# --- revision-verified source evidence ------------------------------------------
+#
+# Source files are read from Git objects, never from the working tree. The
+# source revision is accepted only if replaying the Implementer's recorded edits
+# on the base revision reproduces it byte for byte, which ties the revision to
+# what the Code Reviewer and Tester saw during the run.
+
+def _git(repo: Path, *args: str) -> bytes:
+    """Read-only git call. Never uses external diff or textconv drivers."""
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+    if proc.returncode:
+        raise ScorerError("error_source", f"git {' '.join(args)} failed: {proc.stderr.decode('utf-8', 'replace').strip()[:300]}")
+    return proc.stdout
+
+
+def _resolve_commit(repo: Path, rev: str) -> str:
+    if not rev or rev.startswith("-"):
+        raise ScorerError("error_source", f"invalid revision {rev!r}")
+    return _git(repo, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}").decode().strip()
+
+
+def _file_at(repo: Path, commit: str, path: str) -> str | None:
+    """File text at a commit, or None if the path does not exist there."""
+    listing = _git(repo, "ls-tree", "--name-only", commit, "--", path).decode().splitlines()
+    if path not in listing:
+        return None
+    try:
+        return _git(repo, "show", f"{commit}:{path}").decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ScorerError("error_source", f"{path} at {commit[:12]} is not UTF-8 text") from error
+
+
+def _repo_path(file_path: str, repo: Path, workspace_prefix: str) -> str:
+    for prefix in (workspace_prefix.rstrip("/") + "/", str(repo).rstrip("/") + "/"):
+        if file_path.startswith(prefix):
+            relative = file_path[len(prefix):]
+            if relative and ".." not in Path(relative).parts:
+                return relative
+    raise ScorerError("error_source", f"edited path outside the repository: {file_path}")
+
+
+def verify_source(repo: Path, base_rev: str, source_rev: str, implementers: list[tuple[dict, dict]],
+                  approved: list[str], context_paths: list[str] = (),
+                  workspace_prefix: str = WORKSPACE_PREFIX) -> tuple[dict, dict]:
+    """Replay the Implementer's Edit and Write calls on base_rev and require byte equality with source_rev.
+
+    Returns (evidence entries, report record). Raises ScorerError(error_source) on
+    any missing commit or file, unsupported, missing or ambiguous edit, or mismatch.
+    Failed tool calls (is_error true) changed nothing and are skipped.
+    """
+    base, source = _resolve_commit(repo, base_rev), _resolve_commit(repo, source_rev)
+    reconstructed: dict[str, str | None] = {}
+    for entry, parsed in implementers:
+        for call in parsed.get("tool_calls", []):
+            tool = call.get("tool_name")
+            if tool not in ("Edit", "Write", "MultiEdit", "NotebookEdit") or call.get("is_error"):
+                continue
+            if tool in ("MultiEdit", "NotebookEdit"):
+                raise ScorerError("error_source", f"{entry.get('label')}: {tool} cannot be replayed")
+            args = call.get("arguments") or {}
+            path = _repo_path(str(args.get("file_path", "")), repo, workspace_prefix)
+            if path not in reconstructed:
+                reconstructed[path] = _file_at(repo, base, path)
+            current = reconstructed[path]
+            if tool == "Write":
+                if not isinstance(args.get("content"), str):
+                    raise ScorerError("error_source", f"{entry.get('label')}: Write to {path} has no content")
+                reconstructed[path] = args["content"]
+                continue
+            old, new = args.get("old_string"), args.get("new_string")
+            if current is None:
+                raise ScorerError("error_source", f"{entry.get('label')}: Edit of {path}, which does not exist at the base revision")
+            if not isinstance(old, str) or not old or not isinstance(new, str):
+                raise ScorerError("error_source", f"{entry.get('label')}: Edit of {path} has no old_string/new_string")
+            count = current.count(old)
+            if count == 0:
+                raise ScorerError("error_source", f"{entry.get('label')}: Edit of {path}: old_string not found")
+            if args.get("replace_all"):
+                reconstructed[path] = current.replace(old, new)
+            elif count > 1:
+                raise ScorerError("error_source", f"{entry.get('label')}: Edit of {path}: old_string is ambiguous ({count} matches)")
+            else:
+                reconstructed[path] = current.replace(old, new, 1)
+
+    changed = sorted({f for entry, _ in implementers for f in entry.get("files_changed") or []})
+    if not reconstructed:
+        raise ScorerError("error_source", "no replayable Implementer edits")
+    if sorted(reconstructed) != changed:
+        raise ScorerError("error_source", f"edited files {sorted(reconstructed)} differ from measured files_changed {changed}")
+    outside = [p for p in changed if p not in (approved or [])]
+    if outside:
+        raise ScorerError("error_source", f"changed files outside the approved list: {outside}")
+
+    files, record_files = [], []
+    for path in changed:
+        expected = _file_at(repo, source, path)
+        if expected is None:
+            raise ScorerError("error_source", f"{path} does not exist at source revision {source[:12]}")
+        if reconstructed[path].encode("utf-8") != expected.encode("utf-8"):
+            raise ScorerError("error_source", f"{path}: base {base[:12]} plus the recorded edits does not match source revision {source[:12]}")
+        digest = hashlib.sha256(expected.encode("utf-8")).hexdigest()
+        files.append({"path": path, "sha256": digest, "content": expected})
+        record_files.append({"path": path, "sha256": digest, "verification": "base plus recorded edits equals source revision"})
+    context, record_context = [], []
+    for path in context_paths:
+        text = _file_at(repo, source, path)
+        if text is None:
+            raise ScorerError("error_source", f"context file {path} does not exist at source revision {source[:12]}")
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        context.append({"path": path, "sha256": digest, "content": text})
+        record_context.append({"path": path, "sha256": digest})
+    diff = _git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", base, source, "--", *changed).decode("utf-8", "replace")
+    evidence = {"source.files": files, "source.diff": diff}
+    if context:
+        evidence["source.context"] = context
+    record = {"base_revision": base, "source_revision": source, "files": record_files, "context": record_context}
+    return evidence, record
+
+
 # --- judging -----------------------------------------------------------------
 
 def build_prompt(rubric: dict, evidence: dict) -> str:
@@ -309,7 +434,8 @@ class ClaudeJudge:
         if not max_budget_usd > 0:
             raise ScorerError("error_judge", "max_budget_usd must be positive")
         self.max_budget_usd, self.model, self.claude_bin, self.timeout = max_budget_usd, model, claude_bin, timeout
-        self.meta = {"name": self.name, "model": model, "max_budget_usd": max_budget_usd, "cost_usd": None, "subtype": None}
+        self.meta = {"name": self.name, "model": model, "model_used": None, "max_budget_usd": max_budget_usd,
+                     "cost_usd": None, "subtype": None}
 
     def command(self) -> list[str]:
         command = [self.claude_bin, "-p", "--output-format", "json", "--no-session-persistence",
@@ -328,7 +454,11 @@ class ClaudeJudge:
             result = json.loads(proc.stdout)
         except json.JSONDecodeError as error:
             raise ScorerError("error_judge", f"judge CLI output is not JSON (exit {proc.returncode}): {proc.stderr[-300:]}") from error
-        self.meta.update(cost_usd=result.get("total_cost_usd"), subtype=result.get("subtype"))
+        # Only cost, status and the models used are kept from the CLI result; session ids,
+        # usage details and everything else stay out of the report.
+        model_usage = result.get("modelUsage")
+        self.meta.update(cost_usd=result.get("total_cost_usd"), subtype=result.get("subtype"),
+                         model_used=sorted(model_usage) if isinstance(model_usage, dict) and model_usage else None)
         if result.get("subtype") == BUDGET_EXCEEDED_SUBTYPE:
             raise ScorerError("error_judge", f"judge stopped by its ${self.max_budget_usd:.2f} budget")
         if proc.returncode or result.get("is_error") or result.get("subtype") != "success":
@@ -339,14 +469,16 @@ class ClaudeJudge:
 # --- scoring -----------------------------------------------------------------
 
 def score_run(run_dir, judge: Callable[[str], str] | None, rubric_path: Path = RUBRIC_PATH,
-              dry_run: bool = False) -> dict:
+              dry_run: bool = False, base_revision: str | None = None, source_revision: str | None = None,
+              context_paths: list[str] = (), repo: Path = REPO_ROOT) -> dict:
     run_dir = Path(run_dir)
     report: dict[str, Any] = {
         "scorer": "eval/capstone/score_run_rubric.py",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "run_dir": str(run_dir), "run_id": None, "rubric": None,
         "status": None, "reason": None, "review_required": None,
-        "gate": None, "evidence": None, "judge": None, "scores": [], "passed": False,
+        "gate": None, "source": None, "evidence": None, "judge": None, "judge_response": None,
+        "scores": [], "passed": False,
     }
     try:
         rubric = load_rubric(rubric_path)
@@ -377,6 +509,17 @@ def score_run(run_dir, judge: Callable[[str], str] | None, rubric_path: Path = R
                               f"{report['gate']['failed_checks']}; the rubric is not scored")
 
         evidence = build_evidence(run_dir, state)
+        if (base_revision is None) != (source_revision is None):
+            raise ScorerError("error_source", "give both a base revision and a source revision, or neither")
+        if source_revision is not None:
+            implementers = _execution(state, run_dir, "implementer")
+            approved = (state.get("approval") or {}).get("approved_files") or []
+            source_evidence, report["source"] = verify_source(
+                Path(repo), base_revision, source_revision, implementers, approved, list(context_paths))
+            evidence.update(source_evidence)
+            size = len(json.dumps(evidence))
+            if size > MAX_EVIDENCE_CHARS:
+                raise ScorerError("error_evidence", f"evidence bundle is {size} characters, above {MAX_EVIDENCE_CHARS}; refused instead of truncated")
         report["evidence"] = {"keys": sorted(evidence), "characters": len(json.dumps(evidence))}
         if dry_run:
             report.update(status="dry_run", reason="gate and evidence checked; no judge called")
@@ -392,6 +535,7 @@ def score_run(run_dir, judge: Callable[[str], str] | None, rubric_path: Path = R
             raise ScorerError("error_judge", f"judge raised {type(error).__name__}: {error}") from error
         finally:
             report["judge"] = getattr(judge, "meta", {"name": getattr(judge, "name", "custom")})
+        report["judge_response"] = answer  # the model's text only, kept even if validation fails
         scores = validate_judgment(parse_judgment(answer), rubric, set(evidence))
         report["scores"] = scores
         report["passed"] = all(s["passed"] for s in scores)
@@ -420,6 +564,17 @@ def _positive_usd(text: str) -> float:
     return value
 
 
+def output_refusal(output: Path, run_dir: Path) -> str | None:
+    """Why an --output path is refused, or None. Never overwrite; never write into evidence."""
+    target = output.resolve()
+    if output.exists() or output.is_symlink():
+        return f"{output} already exists; the report never overwrites a file"
+    for protected in (EVIDENCE_ROOT.resolve(), Path(run_dir).resolve()):
+        if target == protected or protected in target.parents:
+            return f"{output} is inside preserved evidence ({protected}); write the report elsewhere"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run_dir")
@@ -428,22 +583,37 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="model for --judge claude (default: the CLI's default)")
     parser.add_argument("--max-budget-usd", type=_positive_usd, default=DEFAULT_MAX_BUDGET_USD,
                         help=f"cost limit for --judge claude (default {DEFAULT_MAX_BUDGET_USD:.2f})")
+    parser.add_argument("--base-revision", help="commit the run started from (source evidence)")
+    parser.add_argument("--source-revision", help="commit that must equal base plus the Implementer's recorded edits")
+    parser.add_argument("--context-path", action="append", default=[],
+                        help="extra repository file to include from the source revision (repeatable)")
     parser.add_argument("--dry-run", action="store_true", help="check the gate and evidence only; call no judge")
-    parser.add_argument("--output", type=Path, help="also write the JSON report to this path")
+    parser.add_argument("--output", type=Path, help="also write the JSON report to this new path")
     args = parser.parse_args(argv)
     if not args.dry_run and not args.judge:
         parser.error("choose --judge, or use --dry-run")
     if args.judge == "response-file" and not args.judge_response:
         parser.error("--judge response-file needs --judge-response")
+    if (args.base_revision is None) != (args.source_revision is None):
+        parser.error("--base-revision and --source-revision must be given together")
+    if args.context_path and args.source_revision is None:
+        parser.error("--context-path needs --source-revision")
+    if args.output:
+        refusal = output_refusal(args.output, Path(args.run_dir))
+        if refusal:
+            print(f"error: {refusal}", file=sys.stderr)
+            return 2
     judge = None
     if args.judge == "response-file":
         judge = ResponseFileJudge(args.judge_response)
     elif args.judge == "claude":
         judge = ClaudeJudge(max_budget_usd=args.max_budget_usd, model=args.model)
-    report = score_run(args.run_dir, judge, dry_run=args.dry_run)
+    report = score_run(args.run_dir, judge, dry_run=args.dry_run, base_revision=args.base_revision,
+                       source_revision=args.source_revision, context_paths=args.context_path)
     text = json.dumps(report, indent=2) + "\n"
     if args.output:
-        args.output.write_text(text, encoding="utf-8")
+        with open(args.output, "x", encoding="utf-8") as handle:  # "x": fail rather than overwrite
+            handle.write(text)
     print(text, end="")
     return exit_code(report)
 
