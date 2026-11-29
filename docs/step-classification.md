@@ -63,12 +63,43 @@ Review schedule: weak candidates are reviewed monthly; steps that are not curren
 
 ## Step: Project manager
 
-- Recommendation: weak candidate. The outcome rule (never complete if review or testing failed) is rule-based, but the step depends on storage MCP calls that do not match the Module 4 server (policy gap D2).
+- Recommendation: weak candidate. The outcome rule (never complete if review or testing failed) is rule-based. The step's storage call matches the Module 4 server:
+  - `.claude/agents/project-manager.md` uses `mcp__storage__write_entry` with `key` and `value`.
+  - In the live run MR-CAP-006 the Project Manager wrote `task-outcome/MR-CAP-006` that way without error, and the orchestrator read it back (`eval/capstone/evidence/MR-CAP-006-20261128T204608Z/`).
+
+  The earlier statement that this step's storage calls did not match the Module 4 server (policy gap D2) no longer applies to this agent. D2's own status is recorded in `docs/governance-policy.md`.
 - Next review: 2026-12-18.
 
 ## Step: Dependency audit command execution
 
 - Recommendation: retained. The `dependency-auditor` agent runs four fixed commands, and `scripts/run-dependency-audit.sh` runs them for the report path; the agent remains the governed fallback because the policy and its tests require the role.
+- Next review: 2027-02-18.
+
+## Step: Capstone orchestration pipeline steps (`scripts/orchestrate.py`)
+
+- Description: the governed change pipeline used for MR-CAP-001 to MR-CAP-006. Diagram: `docs/orchestration-diagram.md`. Exact behaviour: `docs/capstone/workflow-spec.md` §2.3 and §2.6.
+- Classification:
+
+  | Step | Type | Rationale |
+  |---|---|---|
+  | Planner, Implementer, Code Reviewer | Agent | Planning a change, writing code and judging a diff need reasoning over the repository; the output cannot be specified in advance. See the Planner, Implementer and Advisory code review entries above. |
+  | Tester | Agent, around deterministic execution | Running the tests is one fixed command. Reading the output against the acceptance criteria and reporting PASS or FAIL with evidence is left to the agent (see the Tester entry above). The orchestrator re-checks the result deterministically. |
+  | Project Manager outcome record | Agent | Writes the outcome record through storage. See the Project Manager task-outcome entry below: a weak candidate, not converted. |
+  | Plan file parsing (`parse_plan_files()`) | Deterministic | Fixed rule: only the path leading each `### Files` list item is approved. Built as code from the start; it was corrected after MR-CAP-005 recorded an explanatory path. |
+  | Plan hash and approval binding (`cmd_approve()`, `check_approval()`) | Deterministic | Exact comparison of the SHA-256, file list, review flag and cost limits; there is no judgment to make. |
+  | File-scope check (`snapshot()`, `changed_files()`) | Deterministic | Hash comparison of repository files before and after each role, against the approved list. |
+  | Review verdict parsing (`parse_review_verdict()`) | Deterministic | Fixed rule: any `Severity: High` finding, an explicit REJECT or no readable verdict means REJECT (fails closed). |
+  | Test result parsing (`parse_test_result()`) | Deterministic | FAIL unless `### Result` clearly says PASS (fails closed). |
+  | Tester command check (`tester_command_check()`) and Bash hook (`scripts/enforce_bash_scope.py`) | Deterministic | Exact string comparison with the one authorized command (governance D18). |
+  | Test containment (`scripts/contained_test_shell.py`, `containment_check()`) | Deterministic | Privilege drop, environment allow-list, credential and network probes, and an audit record. The orchestrator requires that record. |
+  | Cost budgets (`run_role()`, `_incomplete()`) | Deterministic | Arithmetic over recorded `total_cost_usd` and the CLI's `error_max_budget_usd` status. |
+  | Outcome read-back (`verify_outcome_record()`) | Deterministic | Reads the stored record through the storage server as `orchestrator`. |
+  | Post-run evaluation (`eval/capstone/evaluate_orchestrated_run.py`) | Deterministic | 13 checks on the run directory; no model call. |
+  | Plan approval | Human | Required by policy before any file changes (`CLAUDE.md`, "Human Checkpoints"). Agents are denied recording it (`scripts/enforce_approval_gate.py`). |
+  | Escalation review and merge | Human | An escalated run stops for a person. The pipeline never commits. |
+- Evidence: six preserved live runs (`eval/capstone/evidence/`). Deterministic tests for every deterministic step are in `eval/test_orchestration.py` and `eval/test_orchestrated_run_evaluator.py`.
+- Note: these deterministic steps were written as code from the start, not converted from an agent. They are therefore not conversions in the sense of ADR-001 to ADR-004, and have no before/after measurements.
+- Recommendation: classification recorded; no conversion candidate identified.
 - Next review: 2027-02-18.
 
 ## Step: Project Manager task-outcome reporting (Module 4.3 Exercise 1)
