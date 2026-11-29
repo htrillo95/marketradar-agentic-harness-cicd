@@ -117,9 +117,16 @@ The other results:
 
 ## Not verified by these checks
 
-- **No live orchestration** has run inside the run container. That means the Claude Code sessions' authentication there, the agents' file-tool deny rules in a full run, and the containment record from a real Tester session.
-- **Live budget enforcement.** It is covered by deterministic tests and one single-session CLI probe only.
-- **Vector retrieval inside an agent session.** All recorded capstone retrievals used keyword fallback. The backend itself is verified (check 2).
+These host checks make no model call. Some of the items below were later covered by the live run MR-CAP-006 (2026-11-28, `eval/capstone/README.md`, committed in `1d3b3d5`). That evidence is live-run evidence, not a host check.
+
+- **Live orchestration inside the run container.** *Covered by MR-CAP-006:*
+  - the Claude Code sessions authenticated in the run container;
+  - all five roles ran there (`execution_boundary: dedicated-container`);
+  - the Tester's session produced a real containment record (uid 65534, `network_probe: blocked`, no readable credential path).
+
+  The agents' file-tool deny rules were in force, but **no agent attempted a denied path**, so their enforcement in a full run is still not exercised.
+- **Live budget enforcement.** *Partly covered by MR-CAP-006:* the budgets were recorded, bound to the approval and not exceeded ($0.330278 of $2.00; each step at most $0.078 of $0.60). **A budget stop in a live run is still not verified.** It is covered by deterministic tests and one single-session CLI probe only.
+- **Vector retrieval inside an agent session.** **Still not verified:** all four agent retrievals in MR-CAP-006 used keyword search, as did every earlier capstone retrieval. The backend itself is verified (check 2).
 - **Behaviour on a Linux Docker host.**
-- **Whether the displayed-ownership side effect above** breaks the orchestrator's post-Tester snapshot in a live run. The snapshot succeeded after contained tests in check 2, but a live run was not tested.
+- **Whether the displayed-ownership side effect above breaks the orchestrator's post-Tester snapshot in a live run.** *Covered once by MR-CAP-006:* the snapshot after the Tester completed and the run reached `complete`, so G17 did not occur. One run does not rule it out.
 - **Domain-level egress filtering** for the Claude Code processes, which is not provided.
