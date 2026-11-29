@@ -1,6 +1,7 @@
 ---
 name: run-tests
 description: Run the MarketRadar tracker-api test suite (Vitest) and report the results. Tester role only; see Activation Scope.
+version: v0.2.0
 allowed-tools:
   - Bash(npm --prefix tracker-api test)
 ---

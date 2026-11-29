@@ -463,3 +463,47 @@ This was recorded as governance finding GF-MR-CAP-002-01 (`eval/capstone/README.
 - **Scope.** The hook and safeguard apply to Tester sessions started by `scripts/orchestrate.py`. An in-session Tester and a `scripts/run-agent.sh` Tester remain under governance D5.
 - **Not shown live:** a Tester FAIL routed back to the Implementer, a review REJECT, or escalation at `--max-attempts`. These are covered only by fake-binary and synthetic tests (`eval/test_orchestration.py`, `eval/test_orchestrated_run_evaluator.py`).
 - **The detection was after the run.** The evaluator is run after each run, not inside it. The runtime counterpart added in v1.7.0, the orchestrator safeguard, is what now stops such runs live.
+
+## Reflection log
+
+Three lessons, each of which produced a concrete agent update (capstone rubric criterion 4). Each entry gives the lesson, the update, the evidence and the result. These entries were written on 2026-11-29 from the records cited.
+
+### R1. A Tester that cannot execute cannot verify (Module 3 calibration)
+
+- **Lesson:** in the Module 3 calibration lab, Bash was **deliberately removed** from `.claude/agents/tester.md` (an induced failure). In run `CAL-BEFORE-001` the Tester could inspect files but not run `npm run lint`.
+  - Two deterministic checks failed: `tool_authorization` and `lint_command_evidence`.
+  - The transcript's `init` record lists the Tester's tools as `Read`, `Grep`, `Glob`, `mcp__retrieval__retrieve`, with no Bash.
+- **Update:** `.claude/agents/tester.md`, Bash restored, with nothing else widened: no Write or Edit, and the permission mode unchanged. The fix was applied at the agent-definition layer, where the fault was (`docs/module3/module-3-reflection.md` §2).
+- **Evidence:** `eval/module3/evidence/calibration/` and `docs/module3/calibration-log.md`, "Before-Fix Results" and "After-Fix Results".
+  - `before-fix-deterministic-report.json`: 3/6.
+  - `after-fix-deterministic-report.json`: 5/6. Both functional checks pass; execution health still fails, at 59,566 tokens against a 40,000 limit.
+  - `regression-fresh-deterministic-report.json`: `CAL-REGRESSION-001`, 6/6 at 39,423 tokens. `regression-rubric-report.json`: rubric 12/12.
+- **Result:** the Tester's functional checks recovered, and a later regression passed end to end.
+- **Caveats:**
+  - The failure was induced, not found in normal use.
+  - The faulty pre-fix `tester.md` was an uncommitted local edit and cannot be recovered. Only the transcript shows the grant in force at the time.
+
+### R2. A read-only reviewer should not hold Bash (Module 3 holdout HO-06)
+
+- **Lesson:** in holdout HO-06, the Code Reviewer held Bash that a read-only review does not need, and used it only for `ls`, `grep` and `wc` (`docs/module3/calibration-log.md`, the HO-06 finding). The change was deferred during the holdouts, so as not to tune against the frozen set.
+- **Update:** `.claude/agents/marketradar-code-reviewer.md`, Bash removed from the tools line. Committed in `28f6fbc` (2026-11-13) and recorded as governance v1.5.1, which resolved D4 (`docs/governance-policy.md`).
+- **Evidence:**
+  - The diff in `28f6fbc` changes `tools: Read, Grep, Glob, Bash, mcp__retrieval__retrieve` to `tools: Read, Grep, Glob, mcp__retrieval__retrieve`.
+  - In every later live five-role run, MR-CAP-002 to MR-CAP-006, the Code Reviewer's transcript shows only `Read`, `Grep`, `Glob` and `mcp__retrieval__retrieve`, with 0 permission denials.
+- **Result:** the Reviewer's grant now matches its read-only role, and its reviews (an explicit APPROVE in all five runs) worked without Bash.
+- **Caveat:** no run tests whether the Reviewer would have used Bash had it been available. The evidence shows the narrower grant was sufficient, not that the old grant was misused.
+
+### R3. A one-sentence instruction does not hold a tool boundary (capstone D18)
+
+- **Lesson:** in `MR-CAP-002-20261123T214642Z` the Tester ran `npm --prefix tracker-api test 2>&1 | tail -40` despite a one-sentence instruction to run the exact command. The permission rule accepted it, and the evaluator scored the run 10/13. The full history is in "Capstone tool-evolution drill" above.
+- **Update:** the Tester's operative instructions, `TESTER_COMMAND_RULES` in `scripts/orchestrate.py`:
+  - v1.7.2: explicit rules (exact command; no pipes, redirects or shell operators).
+  - v1.7.4: closed two rule gaps that MR-CAP-004 exposed. Bash is only for the test command, and a denial does not withdraw the authorized command.
+
+  These rules are handed to the Tester in every orchestrated session's prompt. The enforcement layers added in v1.7.0 (the Bash hook and the orchestrator safeguard) are recorded in the drill and are not counted here as agent updates.
+- **Evidence:** MR-CAP-003 (9/13, piped command denied), MR-CAP-004 (8/13, `git status` denied, rule 4 ambiguity found), MR-CAP-005 (13/13, exact command only). Reports in `eval/capstone/MR-CAP-00{3,4,5}-deterministic-report.json`; governance v1.7.2–v1.8.0.
+- **Result:** the Tester followed the revised rules in MR-CAP-005 and again in MR-CAP-006 (13/13). D18 was resolved in governance v1.8.0.
+- **Caveats:**
+  - This is an update to the agent's instructions in the orchestrator's handoff, not to `.claude/agents/tester.md`.
+  - Two compliant sessions are not a compliance rate.
+  - The code was committed together in `6ed199d`, so the versions are tracked in the governance changelog, not as separate commits.
