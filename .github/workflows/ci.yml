@@ -136,6 +136,9 @@ jobs:
       # approval gate, retry and escalation, with a fake claude binary) and
       # eval/test_orchestrated_run_evaluator.py (evaluator on the preserved
       # MR-CAP-001 evidence) make no model or network calls.
+      # eval/test_capstone_rubric_scorer.py (capstone rubric scorer: gates,
+      # judgment validation, evidence checks) uses fake judges only and reads the
+      # preserved run evidence in place; it makes no model or network calls.
       # eval/test_mcp_integration.py is not run here: its vector tests need the
       # all-MiniLM-L6-v2 model, which the image does not download at build time;
       # its cache (HF_HOME) is under /workspace, which this step mounts read-only.
@@ -149,7 +152,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/ci-artifacts":/reports \
             -w /workspace \
             agentic_engineer_4 \
-            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py -v \
+            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py eval/test_capstone_rubric_scorer.py -v \
               --json-report \
               --json-report-file=/reports/deterministic-report.json
 

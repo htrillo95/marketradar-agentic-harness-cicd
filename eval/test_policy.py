@@ -1065,6 +1065,8 @@ DETERMINISTIC_EVAL_FILES = [
     # Capstone Milestone 3: orchestration and orchestrated-run evaluator tests.
     "eval/test_orchestration.py",
     "eval/test_orchestrated_run_evaluator.py",
+    # Capstone AC-07: rubric scorer tests (fake judges only).
+    "eval/test_capstone_rubric_scorer.py",
 ]
 
 

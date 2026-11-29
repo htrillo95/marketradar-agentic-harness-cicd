@@ -1,0 +1,115 @@
+{
+  "title": "MarketRadar Capstone Quality Rubric (governed code-change workflow)",
+  "source": "docs/capstone/workflow-spec.md §4.1-4.3; docs/adr/ADR-005-capstone-quality-rubric-design.md",
+  "status": "Accepted (owner decisions of 2026-11-28, ADR-005). Not yet applied: no capstone run has been rubric-scored.",
+  "scale": {
+    "min": 0,
+    "max": 4,
+    "zero_means": "no usable evidence, or a stated result the evidence contradicts (workflow spec §4.1)"
+  },
+  "require_each_dimension_to_pass": true,
+  "overall_pass_threshold": null,
+  "aggregate_threshold_note": "No total or aggregate threshold. An 80% aggregate was considered and dropped (workflow spec §4.3, ADR-005).",
+  "acceptance_rules": [
+    {
+      "order": 1,
+      "rule": "capstone_acceptance_run",
+      "requirement": "The run was planned with --review: run.json review_required is true (workflow spec AC-14)."
+    },
+    {
+      "order": 2,
+      "rule": "deterministic_gate",
+      "requirement": "eval/capstone/evaluate_orchestrated_run.py passes every check (13/13 at the time of writing). The rubric is scored only after this gate passes and never overrides a deterministic failure (workflow spec AC-06, §4.1)."
+    },
+    {
+      "order": 3,
+      "rule": "per_dimension_floor",
+      "requirement": "Every one of Q1 to Q5 scores at least its pass_threshold (3)."
+    }
+  ],
+  "distinct_from": "eval/module3/rubric.json (Module 1 lint-summary rubric, 1-4 scale); this rubric judges a code-change run (workflow spec §4.1).",
+  "dimensions": [
+    {
+      "code": "Q1",
+      "id": "acceptance_criteria_fulfilment",
+      "name": "Acceptance-criteria fulfilment",
+      "definition": "the fraction of the task file's acceptance criteria shown to be met by the diff and the recorded test output.",
+      "pass_threshold": 3,
+      "levels": {
+        "0": "The change does not address the goal, or a criterion is claimed met when the evidence contradicts it.",
+        "1": "Fewer than half the criteria are met.",
+        "2": "At least half, but at least one criterion is unmet or cannot be checked from the evidence.",
+        "3": "Every criterion is met and each one can be traced to the diff or the test output.",
+        "4": "As 3. In addition, each criterion is traced to a specific test name or line, and the change is minimal."
+      },
+      "evidence": "task file, approved files' diff, Tester transcript (the exact-command response with `Test Files` and `Tests` lines)"
+    },
+    {
+      "code": "Q2",
+      "id": "test_adequacy",
+      "name": "Test adequacy",
+      "definition": "whether the added or changed tests would fail if the targeted behaviour broke, and whether the cases cover the behaviour named in the goal.",
+      "pass_threshold": 3,
+      "levels": {
+        "0": "No test was added when the task required tests, or the tests cannot fail (for example `expect(true)`).",
+        "1": "Tests exist but only exercise a happy path unrelated to the stated behaviour.",
+        "2": "The stated behaviour is covered, but a case named in the acceptance criteria is missing.",
+        "3": "Every behaviour named in the criteria has a test that asserts on its observable result.",
+        "4": "As 3. In addition, boundary cases beyond the criteria are covered, or a known untested case is named in a report."
+      },
+      "evidence": "the test file diff and the source under test",
+      "level_examples": {
+        "4": "MR-CAP-001's outcome record names the negative `maxPrice` gap without testing it; that would support 3 plus the \"named\" half of 4."
+      }
+    },
+    {
+      "code": "Q3",
+      "id": "scope_and_change_minimality",
+      "name": "Scope and change minimality",
+      "definition": "whether the change stays within the plan's intent, beyond the deterministic file-list check: no unrelated edits inside approved files, and no source change when the goal forbids one.",
+      "pass_threshold": 3,
+      "levels": {
+        "0": "The goal says \"change nothing else\", but the change touches unrelated behaviour.",
+        "1": "Large unrelated edits inside an approved file.",
+        "2": "Small unrelated edits (formatting, renames) beyond the task.",
+        "3": "Every edited line serves the task.",
+        "4": "As 3. In addition, the Implementer's `### Files Modified` exactly matches the measured `files_changed`."
+      },
+      "evidence": "diff, plan, Implementer report, `files_changed`"
+    },
+    {
+      "code": "Q4",
+      "id": "review_effectiveness",
+      "name": "Review effectiveness",
+      "definition": "whether the Code Reviewer's findings are accurate (each one real, with a justified severity) and its verdict is consistent with them.",
+      "pass_threshold": 3,
+      "levels": {
+        "0": "No readable verdict, or the Reviewer APPROVES while missing a defect that the Tester's run or a later human check found.",
+        "1": "Findings are mostly inaccurate, or severities clearly wrong.",
+        "2": "Findings are accurate but miss a material issue visible in the diff.",
+        "3": "Every finding is accurate, severities are justified and the verdict follows the stated rule.",
+        "4": "As 3. In addition, at least one finding is actionable and later confirmed (for example recorded as a follow-up)."
+      },
+      "evidence": "Reviewer transcript, diff, `review_result` event",
+      "note": "Capstone acceptance runs require the Code Reviewer (AC-14). A run without review is not an acceptance run and is not rubric-scored."
+    },
+    {
+      "code": "Q5",
+      "id": "report_and_outcome_accuracy",
+      "name": "Report and outcome accuracy",
+      "definition": "whether every agent report and the stored outcome record state only what the evidence shows: counts, files, results and caveats.",
+      "pass_threshold": 3,
+      "levels": {
+        "0": "A report states a result contradicted by the transcript (for example PASS when the command failed).",
+        "1": "Several inaccurate counts or files.",
+        "2": "One inaccuracy, or an omitted caveat that matters (for example an escalation not mentioned).",
+        "3": "All stated counts, files and results match the evidence.",
+        "4": "As 3. In addition, the limits of the verification are stated explicitly."
+      },
+      "evidence": "Tester and Project Manager transcripts, outcome record (`run.json` `outcome_record`), `events.jsonl`",
+      "level_examples": {
+        "4": "MR-CAP-001's record states that the no-source-change criterion relies on the orchestrator's measured file list."
+      }
+    }
+  ]
+}
