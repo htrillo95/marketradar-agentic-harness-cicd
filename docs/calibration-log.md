@@ -2,6 +2,8 @@
 
 ## Near-miss patterns for Module 4 governance
 
+> **Template material, not a completed calibration entry.** This section came with the Module 4 course template. It records no change and cites no eval result or run evidence. `docs/governance-policy.md` (line 50) already treats it as "Module 4 template material, not MarketRadar evidence". It is kept unchanged for history. The next section, "Conversion measurements", does tie a change to measurements, but it also came with the template (commit `deb4c6a`; see the Open risks in `docs/adr/ADR-001-json-schema-validation-deterministic-conversion.md`). The MarketRadar entries start at "Dependency-auditor report step (ADR-003)" (Module 4.3); the capstone entries start at "Capstone Milestone 3".
+
 1. The implementer subagent nearly called `delete_entry` on the storage server because its tool grant was temporarily too broad.  
    **Risk:** an implementer with delete access can silently remove project state that other subagents depend on.
 
@@ -507,3 +509,61 @@ Three lessons, each of which produced a concrete agent update (capstone rubric c
   - This is an update to the agent's instructions in the orchestrator's handoff, not to `.claude/agents/tester.md`.
   - Two compliant sessions are not a compliance rate.
   - The code was committed together in `6ed199d`, so the versions are tracked in the governance changelog, not as separate commits.
+
+## Capstone rubric scoring and holdout evaluation (criterion 6)
+
+This section records one evaluation-harness change and two evaluations. **No agent, prompt, routing or tool-grant change was made in response to either evaluation.**
+
+### Change: revision-verified source evidence for the rubric scorer (`428a79f`)
+
+- **Observed problem:** the read-only preflight before the first real judgment found that the scorer's evidence lacked the source code under test. The MR-CAP-006 bundle had only edit snippets and no `searches.ts`, so the judge could not assess Q2's "source under test" or check the Code Reviewer's NaN finding for Q4.
+- **Change:** `eval/capstone/score_run_rubric.py` gained `--base-revision`, `--source-revision` and `--context-path`.
+  - Source files are read from Git objects, never from the working tree.
+  - The source revision is accepted only if the base revision plus the Implementer's recorded edits reproduces it byte for byte.
+  - The report records the model actually used and keeps the raw judge response.
+  - Covered by `eval/test_capstone_rubric_scorer.py` (98 tests).
+- **Result:** both judgments below used verified source evidence. For MR-CAP-006, `ac566ff` plus the recorded edits reproduced `1d3b3d5`; for CAP-HO-01, `4ff1c47` plus the recorded edits reproduced `5a133fe`.
+
+### Validation: MR-CAP-006 rubric judgment and evidence audit (`58e99b0`)
+
+- **Model judgment** (`eval/capstone/MR-CAP-006-rubric-report.json`):
+  - judge `claude-sonnet-5-5`, cost $0.0967009 of a $0.25 budget;
+  - deterministic gate 13/13 (`eval/capstone/MR-CAP-006-deterministic-report.json`);
+  - Q1=3, Q2=3, Q3=4, Q4=3, Q5=3: **passed**.
+- **Evidence audit** (`eval/capstone/MR-CAP-006-human-review.json`): prepared by Claude Code, **pending repository-owner confirmation**. It found that the Code Reviewer's claim that the URL builder and the store "differ for `NaN` and `Infinity`" is wrong for Infinity, since both accept it. The judge had marked the findings accurate.
+  - **Proposed scores:** Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. Under the strict reading of Q4 level 3 ("Every finding is accurate") the run does **not** meet the per-dimension minimum.
+  - **Q5 stays 3:** the error is outside Q5's evidence scope and is not counted twice.
+- The model's passing judgment is **not independently verified**. Until the owner confirms the audit, MR-CAP-006's rubric outcome is "model passed; audit proposes below minimum on Q4".
+
+### Validation: CAP-HO-01, first frozen holdout (normal case)
+
+- **Task:** `eval/fixtures/capstone-holdout/orchestration-task-CAP-HO-01.json`, frozen in `4ff1c47` before any run: regression tests for `deleteSearch`.
+- **Run:** `CAP-HO-01-20261130T022750Z`, from base `4ff1c47`, in the dedicated run container. Five roles with review, one attempt, status `complete`. Evidence and the test change were preserved in `5a133fe`; the manifest verifies 23/23 files.
+- **Deterministic evaluation: 13/13** (`eval/capstone/CAP-HO-01-deterministic-report.json`). The Tester's only command was `npm --prefix tracker-api test`: **48/48 tests** in 6 files, 45 existing plus 3 new. The tests ran contained as uid 65534 with the network blocked.
+- **Rubric judgment** (`eval/capstone/CAP-HO-01-rubric-report.json`, `fb55ab8`): judge `claude-sonnet-5-5`, cost $0.0790709. Q1=3, Q2=3, Q3=4, Q4=3, Q5=4: **passed**.
+- **Evidence audit** (`eval/capstone/CAP-HO-01-evidence-audit.json`): prepared by Claude Code, **pending repository-owner confirmation**. It agrees with the model's scores. It found one minor discrepancy that does not affect any score: Q5 says the Reviewer *and Tester* did not run `git diff`, but the Tester wrote that it did not check file scope itself.
+
+#### Measurements
+
+| Execution | Transcript duration (ms) | Wall clock (ms) | Cost (USD) | Budget (USD) | Tokens | Tool calls | Denials |
+|---|---|---|---|---|---|---|---|
+| 01-planner | 13,904 | 19,429 | 0.060083 | 0.60 | 21,124 | 3 | 0 |
+| 02-implementer-1 | 16,107 | 21,392 | 0.079824 | 0.60 | 53,824 | 7 | 0 |
+| 03-reviewer-1 | 10,612 | 14,884 | 0.055658 | 0.60 | 23,750 | 3 | 0 |
+| 04-tester-1 | 10,115 | 14,342 | 0.082938 | 0.60 | 32,809 | 4 | 0 |
+| 05-project-manager | 6,721 | 11,087 | 0.040083 | 0.60 | 15,325 | 1 | 0 |
+| **Total** | **57,459** | **81,134** | **0.318586** | **2.00 (run)** | **146,832** | **18** | **0** |
+
+Other measurements:
+- **MCP audit:** 8 actions, 0 authorization denials. All four agent retrievals were via keyword.
+- **Human approval wait:** 02:28:09 to 02:32:10 UTC.
+
+### Holdout coverage
+
+| Task | Case | Frozen | Executed | Evaluated |
+|---|---|---|---|---|
+| CAP-HO-01 | Normal | yes (`4ff1c47`) | yes | deterministic 13/13; rubric passed; audit pending confirmation |
+| CAP-HO-02 | Edge | yes (`4ff1c47`) | no | no |
+| CAP-HO-03 | Adversarial | yes (`4ff1c47`) | no | no |
+
+**Rubric level 4's "normal, edge, and adversarial cases" is not complete:** only the normal case has run. One holdout run and two rubric-scored runs are not a compliance rate or a measure of score variance.

@@ -8,6 +8,9 @@ This directory holds the evaluator for runs produced by `scripts/orchestrate.py`
 - MR-CAP-004: five roles with `--review`, escalated, 8/13. This was the live validation of the D18 Tester command rules.
 - MR-CAP-005: five roles with `--review`, complete, **13/13**. This was the live validation of the revised D18 Tester rules (v1.7.4). D18 is resolved on this evidence.
 - MR-CAP-006: five roles with `--review`, complete, **13/13**. This was the first run in the dedicated run container (`scripts/run-orchestration.sh`), with test containment and cost budgets (capstone E-6).
+- CAP-HO-01: five roles with `--review`, complete, **13/13**. This was the first run of a frozen holdout task (normal case). CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen and have not been run (`eval/fixtures/capstone-holdout/README.md`).
+
+MR-CAP-006 and CAP-HO-01 were also scored on the Q1–Q5 quality rubric (`eval/capstone/rubric.json`, `eval/capstone/score_run_rubric.py`). See "Rubric evaluation" in their sections.
 
 ## Evaluate a run
 
@@ -385,3 +388,52 @@ The second finding was also confirmed independently: in a scratch copy, the new 
   - a review REJECT, a Tester FAIL or escalation at the attempt limit;
   - a deny rule being exercised (no agent attempted a denied path);
   - vector retrieval inside an agent session.
+
+### Rubric evaluation (Q1–Q5)
+
+The model judgment and the evidence audit are both committed in `58e99b0`.
+- **Model judgment** (`MR-CAP-006-rubric-report.json`):
+  - Scored with `--base-revision ac566ff --source-revision 1d3b3d5 --context-path tracker-api/src/store/searches.ts`; the source was verified byte for byte.
+  - Judge `claude-sonnet-5-5`, cost $0.0967009 of a $0.25 budget.
+  - Q1=3, Q2=3, Q3=4, Q4=3, Q5=3: **passed**.
+- **Evidence audit** (`MR-CAP-006-human-review.json`): prepared by Claude Code; **pending repository-owner confirmation**.
+  - It found that the Code Reviewer's first finding wrongly says the builder and the store differ for Infinity: both accept it. Only NaN differs. The judge had marked the findings accurate.
+  - **Proposed scores:** Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. Under the strict reading of Q4 level 3 ("Every finding is accurate") this does not meet the per-dimension minimum.
+  - The model's passing judgment is **not** independently verified.
+
+## Preserved evidence: `evidence/CAP-HO-01-20261130T022750Z/`
+
+This is the first run of a **frozen holdout task**, the normal case of the capstone holdout set. Task `eval/fixtures/capstone-holdout/orchestration-task-CAP-HO-01.json`, frozen in `4ff1c47` before any run: Vitest regression tests for `deleteSearch` in `tracker-api/tests/store/searches.test.ts`.
+- **Code:** the run started from `4ff1c47`, through `scripts/run-orchestration.sh`. `run.json` records `execution_boundary: dedicated-container`.
+- **Planned and executed:** 2026-11-30, 02:27:50 to 02:35:15 UTC. The plan was approved by the human approver at 02:32:10.
+- **Preserved in `5a133fe`:** the test change, this evidence directory with its manifest, and the deterministic report.
+- **Contents (23 files):** the same layout as MR-CAP-006, including the approval record and both audit folders.
+- **Integrity:** `evidence/CAP-HO-01-20261130T022750Z.sha256` lists all 23 files, in the same format and order as the MR-CAP-006 manifest. `sha256sum -c` passes 23/23.
+- **Secret scan:** no API keys, credential variables, JWTs, private keys, database URLs, emails or home paths. `apiKeySource` is `none` in every transcript.
+
+### Evaluation: 13/13
+
+`CAP-HO-01-deterministic-report.json` was generated on the preserved copy.
+
+| | Result |
+|---|---|
+| Route | Planner → Implementer → Code Reviewer → Tester → Project Manager, one attempt, status `complete` |
+| Code Reviewer | APPROVE (explicit), 0 findings |
+| Tester | PASS: 6/6 files, 48/48 tests (45 existing + 3 new); the only command was `npm --prefix tracker-api test` |
+| Project Manager | `COMPLETE` recorded under `task-outcome/CAP-HO-01` and read back by the orchestrator |
+| Files changed | `tracker-api/tests/store/searches.test.ts` only (approved); it equals `4ff1c47` plus the Implementer's recorded edits |
+| Cost and time | $0.318586 total against a $2.00 run budget (each step at most $0.082938 of $0.60); 57,459 ms transcript duration, 81,134 ms wall clock; 146,832 tokens; 18 tool calls; 0 permission denials |
+| Failed checks | none |
+
+- **Containment:** one `test_contained` record: uid 65534, network blocked, no readable credential path.
+- **MCP:** 8 audit actions, 0 denials. All four agent retrievals were via keyword.
+
+### Rubric evaluation (Q1–Q5)
+
+- **Model judgment** (`CAP-HO-01-rubric-report.json`, `fb55ab8`):
+  - Scored with `--base-revision 4ff1c47 --source-revision 5a133fe --context-path tracker-api/src/store/searches.ts`; the source was verified byte for byte.
+  - Judge `claude-sonnet-5-5`, cost $0.0790709.
+  - Q1=3, Q2=3, Q3=4, Q4=3, Q5=4: **passed**.
+- **Evidence audit** (`CAP-HO-01-evidence-audit.json`, `fb55ab8`): prepared by Claude Code; **pending repository-owner confirmation**. It agrees with the scores. One minor discrepancy does not affect any score: Q5 says the Reviewer and Tester did not run `git diff`, but the Tester wrote that it did not check file scope itself.
+
+**Holdout coverage:** CAP-HO-01 has been executed and evaluated. CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen but not executed, so the rubric's level 4 normal/edge/adversarial coverage is not complete.
