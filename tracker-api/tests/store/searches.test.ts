@@ -5,6 +5,7 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     update: vi.fn(),
     findUnique: vi.fn(),
+    deleteMany: vi.fn(),
   },
 }))
 
@@ -12,7 +13,7 @@ vi.mock('../../src/lib/prisma', () => ({
   prisma: mockPrisma,
 }))
 
-import { createSearch, updateSearch } from '../../src/store/searches'
+import { createSearch, deleteSearch, updateSearch } from '../../src/store/searches'
 import type { CreateSearchInput, UpdateSearchInput } from '../../src/types/search'
 
 const baseCreateInput: CreateSearchInput = {
@@ -168,5 +169,30 @@ describe('updateSearch maxPrice validation', () => {
     ).rejects.toThrow('Invalid resultsPerSearch')
 
     expect(mockPrisma.savedSearch.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteSearch', () => {
+  it('returns true when a search was deleted', async () => {
+    mockPrisma.savedSearch.deleteMany.mockResolvedValueOnce({ count: 1 })
+
+    expect(await deleteSearch('search-1')).toBe(true)
+  })
+
+  it('returns false when no search matched', async () => {
+    mockPrisma.savedSearch.deleteMany.mockResolvedValueOnce({ count: 0 })
+
+    expect(await deleteSearch('missing-id')).toBe(false)
+  })
+
+  it('calls deleteMany once with the given id', async () => {
+    mockPrisma.savedSearch.deleteMany.mockResolvedValueOnce({ count: 1 })
+
+    await deleteSearch('search-42')
+
+    expect(mockPrisma.savedSearch.deleteMany).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.savedSearch.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'search-42' },
+    })
   })
 })

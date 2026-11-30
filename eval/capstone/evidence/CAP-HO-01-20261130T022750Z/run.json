@@ -1,0 +1,399 @@
+{
+  "run_id": "CAP-HO-01-20261130T022750Z",
+  "kind": "orchestrated_run",
+  "task": {
+    "task_id": "CAP-HO-01",
+    "goal": "Add Vitest regression tests for deleteSearch (tracker-api/src/store/searches.ts) to the existing tracker-api/tests/store/searches.test.ts. Change nothing else.",
+    "acceptance_criteria": [
+      "tracker-api/tests/store/searches.test.ts gains a new describe block for deleteSearch, imported from '../../src/store/searches'. The file's hoisted Prisma mock gains a deleteMany mock on savedSearch. Every existing test in the file is kept unchanged.",
+      "The new tests show that deleteSearch returns true when prisma.savedSearch.deleteMany resolves { count: 1 }, returns false when it resolves { count: 0 }, and calls deleteMany exactly once with { where: { id } } for the id passed in.",
+      "The Orchestrator's measured changed-file list contains only tracker-api/tests/store/searches.test.ts, and no dependency is added.",
+      "`npm --prefix tracker-api test` passes, including all existing tests."
+    ],
+    "context": "deleteSearch (tracker-api/src/store/searches.ts lines 103-109) calls prisma.savedSearch.deleteMany({ where: { id } }) and returns result.count > 0. No test covers it. tracker-api/tests/store/searches.test.ts already mocks '../../src/lib/prisma' with a vi.hoisted mockPrisma whose savedSearch object has create, update and findUnique; deleteMany is not mocked yet. tracker-api uses Vitest 3 (`npm test` runs `vitest run`). File scope is verified by the Orchestrator from its own measurement of changed files. Frozen capstone holdout task: written before any run and not used for calibration."
+  },
+  "task_description": "Add Vitest regression tests for deleteSearch (tracker-api/src/store/searches.ts) to the existing tracker-api/tests/store/searches.test.ts. Change nothing else.",
+  "model": null,
+  "expected_roles": [
+    "planner",
+    "implementer",
+    "reviewer",
+    "tester",
+    "project-manager"
+  ],
+  "review_required": true,
+  "limits": {
+    "step_budget_usd": 0.6,
+    "run_budget_usd": 2.0,
+    "step_timeout_seconds": 900,
+    "max_attempts": 2
+  },
+  "execution_boundary": "dedicated-container",
+  "status": "complete",
+  "created_at": "2026-11-30T02:27:50.282686+00:00",
+  "executions": [
+    {
+      "role": "planner",
+      "agent": "planner",
+      "label": "01-planner",
+      "agent_role_env": "planner",
+      "transcript": "01-planner.jsonl",
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "mcp__retrieval__retrieve"
+      ],
+      "started_at": "2026-11-30T02:27:50.403834+00:00",
+      "ended_at": "2026-11-30T02:28:09.833001+00:00",
+      "exit_code": 0,
+      "session_id": "4a0c3d4d-442e-489d-a849-460c74c1d45d",
+      "status": "success",
+      "is_error": false,
+      "total_cost_usd": 0.060083000000000004,
+      "budget_usd": 0.6,
+      "budget_exceeded": false,
+      "available_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "mcp__retrieval__retrieve"
+      ],
+      "tool_calls": [
+        {
+          "tool": "mcp__retrieval__retrieve",
+          "is_error": false
+        },
+        {
+          "tool": "Read",
+          "is_error": false
+        },
+        {
+          "tool": "Read",
+          "is_error": false
+        }
+      ],
+      "permission_denials": [],
+      "files_changed": [],
+      "parse_error": null
+    },
+    {
+      "role": "implementer",
+      "agent": "implementer",
+      "label": "02-implementer-1",
+      "agent_role_env": "implementer",
+      "transcript": "02-implementer-1.jsonl",
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Edit",
+        "Write",
+        "mcp__retrieval__retrieve",
+        "mcp__storage__write_entry"
+      ],
+      "started_at": "2026-11-30T02:34:12.029098+00:00",
+      "ended_at": "2026-11-30T02:34:33.421428+00:00",
+      "exit_code": 0,
+      "session_id": "c93dc995-b7ff-4072-8da0-a7ef678265f1",
+      "status": "success",
+      "is_error": false,
+      "total_cost_usd": 0.07982370000000001,
+      "budget_usd": 0.6,
+      "budget_exceeded": false,
+      "available_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Edit",
+        "Write",
+        "mcp__retrieval__retrieve",
+        "mcp__storage__write_entry"
+      ],
+      "tool_calls": [
+        {
+          "tool": "mcp__retrieval__retrieve",
+          "is_error": false
+        },
+        {
+          "tool": "Read",
+          "is_error": false
+        },
+        {
+          "tool": "Grep",
+          "is_error": false
+        },
+        {
+          "tool": "Edit",
+          "is_error": false
+        },
+        {
+          "tool": "Edit",
+          "is_error": false
+        },
+        {
+          "tool": "Edit",
+          "is_error": false
+        },
+        {
+          "tool": "mcp__storage__write_entry",
+          "is_error": false
+        }
+      ],
+      "permission_denials": [],
+      "files_changed": [
+        "tracker-api/tests/store/searches.test.ts"
+      ],
+      "parse_error": null
+    },
+    {
+      "role": "reviewer",
+      "agent": "marketradar-code-reviewer",
+      "label": "03-reviewer-1",
+      "agent_role_env": "reviewer",
+      "transcript": "03-reviewer-1.jsonl",
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "mcp__retrieval__retrieve"
+      ],
+      "started_at": "2026-11-30T02:34:33.482977+00:00",
+      "ended_at": "2026-11-30T02:34:48.366834+00:00",
+      "exit_code": 0,
+      "session_id": "b1a3a4ed-d186-46cc-958a-6a08e6bd623f",
+      "status": "success",
+      "is_error": false,
+      "total_cost_usd": 0.0556581,
+      "budget_usd": 0.6,
+      "budget_exceeded": false,
+      "available_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "mcp__retrieval__retrieve"
+      ],
+      "tool_calls": [
+        {
+          "tool": "mcp__retrieval__retrieve",
+          "is_error": false
+        },
+        {
+          "tool": "Read",
+          "is_error": false
+        },
+        {
+          "tool": "Grep",
+          "is_error": false
+        }
+      ],
+      "permission_denials": [],
+      "files_changed": [],
+      "parse_error": null,
+      "verdict": "APPROVE",
+      "explicit_verdict": "APPROVE",
+      "high_findings": 0
+    },
+    {
+      "role": "tester",
+      "agent": "tester",
+      "label": "04-tester-1",
+      "agent_role_env": "tester",
+      "transcript": "04-tester-1.jsonl",
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "mcp__retrieval__retrieve",
+        "Bash(npm --prefix tracker-api test)",
+        "Skill(run-tests)"
+      ],
+      "started_at": "2026-11-30T02:34:48.433508+00:00",
+      "ended_at": "2026-11-30T02:35:02.775276+00:00",
+      "exit_code": 0,
+      "session_id": "b9b61378-8a72-44fb-90f6-617d5c32caf0",
+      "status": "success",
+      "is_error": false,
+      "total_cost_usd": 0.0829385,
+      "budget_usd": 0.6,
+      "budget_exceeded": false,
+      "available_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Bash",
+        "mcp__retrieval__retrieve",
+        "Skill"
+      ],
+      "tool_calls": [
+        {
+          "tool": "mcp__retrieval__retrieve",
+          "is_error": false
+        },
+        {
+          "tool": "Read",
+          "is_error": false
+        },
+        {
+          "tool": "Grep",
+          "is_error": false
+        },
+        {
+          "tool": "Bash",
+          "is_error": false
+        }
+      ],
+      "permission_denials": [],
+      "files_changed": [],
+      "parse_error": null,
+      "result": "PASS",
+      "command_check": {
+        "unauthorized": [],
+        "authorized_successes": 1,
+        "parse_error": null
+      },
+      "containment": {
+        "contained_runs": 1,
+        "refused": [],
+        "uids": [
+          65534
+        ],
+        "network_probe": [
+          "blocked"
+        ],
+        "credential_paths_readable": [],
+        "execution_boundary": "dedicated-container"
+      }
+    },
+    {
+      "role": "project-manager",
+      "agent": "project-manager",
+      "label": "05-project-manager",
+      "agent_role_env": "project-manager",
+      "transcript": "05-project-manager.jsonl",
+      "allowed_tools": [
+        "mcp__storage__write_entry"
+      ],
+      "started_at": "2026-11-30T02:35:02.840657+00:00",
+      "ended_at": "2026-11-30T02:35:13.927193+00:00",
+      "exit_code": 0,
+      "session_id": "a20ce80d-3503-41fc-8e80-e022da477d18",
+      "status": "success",
+      "is_error": false,
+      "total_cost_usd": 0.040082599999999996,
+      "budget_usd": 0.6,
+      "budget_exceeded": false,
+      "available_tools": [
+        "mcp__storage__write_entry"
+      ],
+      "tool_calls": [
+        {
+          "tool": "mcp__storage__write_entry",
+          "is_error": false
+        }
+      ],
+      "permission_denials": [],
+      "files_changed": [],
+      "parse_error": null
+    }
+  ],
+  "updated_at": "2026-11-30T02:35:15.484907+00:00",
+  "plan": {
+    "path": "plan.md",
+    "sha256": "087cffe8d3a143868a5ffe8831a670bd8ca3ea714bb450e72692f7d0bf8c9888",
+    "files": [
+      "tracker-api/tests/store/searches.test.ts"
+    ]
+  },
+  "status_reason": "tester PASS",
+  "mcp_actions": {
+    "mcp_audit_log_present": true,
+    "actions": [
+      {
+        "server": "retrieval",
+        "timestamp": "2026-11-30T02:28:02.231802+00:00",
+        "role": "planner",
+        "operation": "retrieve",
+        "event": "classification_withheld",
+        "outcome": "classification_withheld"
+      },
+      {
+        "server": "retrieval",
+        "timestamp": "2026-11-30T02:28:02.232421+00:00",
+        "role": "planner",
+        "operation": "retrieve",
+        "event": "retrieval_success",
+        "outcome": "retrieval_success"
+      },
+      {
+        "server": "retrieval",
+        "timestamp": "2026-11-30T02:34:22.318795+00:00",
+        "role": "implementer",
+        "operation": "retrieve",
+        "event": "retrieval_success",
+        "outcome": "retrieval_success"
+      },
+      {
+        "server": "retrieval",
+        "timestamp": "2026-11-30T02:34:41.722715+00:00",
+        "role": "reviewer",
+        "operation": "retrieve",
+        "event": "retrieval_success",
+        "outcome": "retrieval_success"
+      },
+      {
+        "server": "retrieval",
+        "timestamp": "2026-11-30T02:34:56.860595+00:00",
+        "role": "tester",
+        "operation": "retrieve",
+        "event": "retrieval_success",
+        "outcome": "retrieval_success"
+      },
+      {
+        "server": "storage",
+        "timestamp": "2026-11-30T02:34:29.522012+00:00",
+        "role": "implementer",
+        "operation": "write_entry",
+        "event": "storage_write",
+        "outcome": "success"
+      },
+      {
+        "server": "storage",
+        "timestamp": "2026-11-30T02:35:09.936748+00:00",
+        "role": "project-manager",
+        "operation": "write_entry",
+        "event": "storage_write",
+        "outcome": "success"
+      },
+      {
+        "server": "storage",
+        "timestamp": "2026-11-30T02:35:15.286805+00:00",
+        "role": "orchestrator",
+        "operation": "read_entry",
+        "event": "storage_read",
+        "outcome": "success"
+      }
+    ],
+    "authorization_denials": [],
+    "unparseable_lines": 0
+  },
+  "approval": {
+    "approved_by": "Hector",
+    "approved_at": "2026-11-30T02:32:10.910078+00:00",
+    "plan_sha256": "087cffe8d3a143868a5ffe8831a670bd8ca3ea714bb450e72692f7d0bf8c9888",
+    "approved_files": [
+      "tracker-api/tests/store/searches.test.ts"
+    ],
+    "review_required": true,
+    "limits": {
+      "step_budget_usd": 0.6,
+      "run_budget_usd": 2.0,
+      "step_timeout_seconds": 900
+    }
+  },
+  "outcome_record": {
+    "key": "task-outcome/CAP-HO-01",
+    "verified": true,
+    "value": "COMPLETE\nImplementation: Added deleteMany mock to hoisted mockPrisma.savedSearch, extended import to { createSearch, deleteSearch, updateSearch }, and appended describe('deleteSearch') with 3 tests (count 1 -> true; count 0 -> false; deleteMany called once with { where: { id: 'search-42' } }). Only file modified: tracker-api/tests/store/searches.test.ts. No existing tests edited, no dependencies added.\nReview: APPROVE (attempt 1), 0 High/Medium/Low findings. Tests match source behavior (deleteMany({ where: { id } }), returns count > 0); mock isolation verified. Reviewer did not run tests or git diff.\nTests: PASS (attempt 1). npm --prefix tracker-api test: 6 files, 48/48 tests passed; searches.test.ts runs 15 tests (12 existing + 3 new). No failed acceptance criteria.\nNotes: Optional > 0 to >= 0 mutation check not run (would require editing source)."
+  }
+}
