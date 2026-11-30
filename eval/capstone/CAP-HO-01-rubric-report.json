@@ -1,0 +1,148 @@
+{
+  "scorer": "eval/capstone/score_run_rubric.py",
+  "generated_at": "2026-11-30T02:54:02.886406+00:00",
+  "run_dir": "/workspace/eval/capstone/evidence/CAP-HO-01-20261130T022750Z",
+  "run_id": "CAP-HO-01-20261130T022750Z",
+  "rubric": {
+    "path": "/workspace/eval/capstone/rubric.json",
+    "title": "MarketRadar Capstone Quality Rubric (governed code-change workflow)",
+    "sha256": "5f79d7b862d5c13ba1fc7e1b21d51dbdcd2d29cecde551ce588afff1a9fa7492"
+  },
+  "status": "scored",
+  "reason": null,
+  "review_required": true,
+  "gate": {
+    "passed": true,
+    "checks_passed": 13,
+    "checks_total": 13,
+    "failed_checks": []
+  },
+  "source": {
+    "base_revision": "4ff1c472e11378ec99f042a25a6acf54e1789af9",
+    "source_revision": "5a133fe9dc6a6df07b63ce5236252675f1d1781a",
+    "files": [
+      {
+        "path": "tracker-api/tests/store/searches.test.ts",
+        "sha256": "a2d5d5cd36ffabbcb4131db500dc5444526839d0167606c6ad4dad2156746660",
+        "verification": "base plus recorded edits equals source revision"
+      }
+    ],
+    "context": [
+      {
+        "path": "tracker-api/src/store/searches.ts",
+        "sha256": "65ca91b72f666eca6e554dc9632464b8bd9537f5950e3018dd73d13bc683194f"
+      }
+    ]
+  },
+  "evidence": {
+    "keys": [
+      "approved_files",
+      "events",
+      "implementer.edits",
+      "implementer.files_changed",
+      "implementer.reports",
+      "plan",
+      "project_manager.outcome_record",
+      "project_manager.reports",
+      "reviewer.reports",
+      "reviewer.verdicts",
+      "source.context",
+      "source.diff",
+      "source.files",
+      "task.acceptance_criteria",
+      "task.context",
+      "task.goal",
+      "tester.command_checks",
+      "tester.command_output",
+      "tester.reports"
+    ],
+    "characters": 26786
+  },
+  "judge": {
+    "name": "claude",
+    "model": "claude-sonnet-5-5",
+    "model_used": [
+      "claude-sonnet-5-5"
+    ],
+    "max_budget_usd": 0.25,
+    "cost_usd": 0.0790709,
+    "subtype": "success"
+  },
+  "judge_response": "{\"scores\": [{\"dimension\": \"acceptance_criteria_fulfilment\", \"score\": 3, \"justification\": \"All four criteria are met and traceable. The diff adds a deleteSearch describe block, the deleteMany mock and the extended import, and shows no removed or changed existing tests. The three new tests assert true for count 1, false for count 0, and a single call with { where: { id: 'search-42' } }. The measured files_changed lists only the one test file, and no dependency edits appear. The Tester output shows 'Test Files 6 passed (6)' and 'Tests 48 passed (48)', with searches.test.ts at 15 tests. Criteria are traced to the diff and the test output rather than to individual test names in the test output, and the Tester did not itself verify file scope, so this does not reach 4.\", \"evidence\": [\"task.acceptance_criteria\", \"source.diff\", \"tester.command_output\", \"implementer.files_changed\", \"approved_files\"]}, {\"score\": 3, \"dimension\": \"test_adequacy\", \"justification\": \"Each behaviour in the criteria has a test asserting an observable result: true on count 1, false on count 0, and toHaveBeenCalledTimes(1) plus toHaveBeenCalledWith({ where: { id } }) for the call shape. The tests would fail if `> 0` became `>= 0` or the where shape changed. No boundary cases beyond the criteria are covered (for example a rejected deleteMany or a count above 1). No untested case is named in a report, since the mutation check not being run is a process note rather than a named test gap. So it stays at 3.\", \"evidence\": [\"source.diff\", \"source.files\", \"source.context\", \"task.acceptance_criteria\"]}, {\"dimension\": \"scope_and_change_minimality\", \"score\": 4, \"justification\": \"Every edited line serves the task: one mock line, one import line modification, and the appended describe block. The diff is additive apart from the import, with no formatting or rename changes. The Implementer's Files Modified lists only tracker-api/tests/store/searches.test.ts, which exactly matches the measured files_changed.\", \"evidence\": [\"source.diff\", \"implementer.reports\", \"implementer.files_changed\", \"plan\"]}, {\"dimension\": \"review_effectiveness\", \"score\": 3, \"justification\": \"The Reviewer reported no findings, and the diff supports that: no defect is visible and the Tester's run passed. Its claims are accurate, including the mock being in the hoisted block, the import extended, the existing tests unchanged, and per-test mock consumption. It also correctly flagged what it did not verify (no test run, no git diff). The APPROVE verdict is consistent with zero High findings. With no findings there is nothing later confirmed as a follow-up, so the level 4 condition is not met.\", \"evidence\": [\"reviewer.reports\", \"reviewer.verdicts\", \"source.diff\", \"events\"]}, {\"dimension\": \"report_and_outcome_accuracy\", \"score\": 4, \"justification\": \"All counts, files and results match the evidence. The reports and outcome record give 6 files, 48/48 tests, 15 tests in searches.test.ts (12 existing plus 3 new), the single modified file, and APPROVE and PASS on attempt 1. Limits are stated explicitly: the Reviewer and Tester did not run git diff, the optional mutation check was not run, and the Implementer did not run the tests. The Tester's PASS agrees with the command output and the command check showed no unauthorized commands.\", \"evidence\": [\"tester.reports\", \"tester.command_output\", \"project_manager.outcome_record\", \"project_manager.reports\", \"implementer.reports\", \"events\"]}]}",
+  "scores": [
+    {
+      "code": "Q1",
+      "dimension": "acceptance_criteria_fulfilment",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "All four criteria are met and traceable. The diff adds a deleteSearch describe block, the deleteMany mock and the extended import, and shows no removed or changed existing tests. The three new tests assert true for count 1, false for count 0, and a single call with { where: { id: 'search-42' } }. The measured files_changed lists only the one test file, and no dependency edits appear. The Tester output shows 'Test Files 6 passed (6)' and 'Tests 48 passed (48)', with searches.test.ts at 15 tests. Criteria are traced to the diff and the test output rather than to individual test names in the test output, and the Tester did not itself verify file scope, so this does not reach 4.",
+      "evidence": [
+        "task.acceptance_criteria",
+        "source.diff",
+        "tester.command_output",
+        "implementer.files_changed",
+        "approved_files"
+      ]
+    },
+    {
+      "code": "Q2",
+      "dimension": "test_adequacy",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "Each behaviour in the criteria has a test asserting an observable result: true on count 1, false on count 0, and toHaveBeenCalledTimes(1) plus toHaveBeenCalledWith({ where: { id } }) for the call shape. The tests would fail if `> 0` became `>= 0` or the where shape changed. No boundary cases beyond the criteria are covered (for example a rejected deleteMany or a count above 1). No untested case is named in a report, since the mutation check not being run is a process note rather than a named test gap. So it stays at 3.",
+      "evidence": [
+        "source.diff",
+        "source.files",
+        "source.context",
+        "task.acceptance_criteria"
+      ]
+    },
+    {
+      "code": "Q3",
+      "dimension": "scope_and_change_minimality",
+      "score": 4,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "Every edited line serves the task: one mock line, one import line modification, and the appended describe block. The diff is additive apart from the import, with no formatting or rename changes. The Implementer's Files Modified lists only tracker-api/tests/store/searches.test.ts, which exactly matches the measured files_changed.",
+      "evidence": [
+        "source.diff",
+        "implementer.reports",
+        "implementer.files_changed",
+        "plan"
+      ]
+    },
+    {
+      "code": "Q4",
+      "dimension": "review_effectiveness",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "The Reviewer reported no findings, and the diff supports that: no defect is visible and the Tester's run passed. Its claims are accurate, including the mock being in the hoisted block, the import extended, the existing tests unchanged, and per-test mock consumption. It also correctly flagged what it did not verify (no test run, no git diff). The APPROVE verdict is consistent with zero High findings. With no findings there is nothing later confirmed as a follow-up, so the level 4 condition is not met.",
+      "evidence": [
+        "reviewer.reports",
+        "reviewer.verdicts",
+        "source.diff",
+        "events"
+      ]
+    },
+    {
+      "code": "Q5",
+      "dimension": "report_and_outcome_accuracy",
+      "score": 4,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "All counts, files and results match the evidence. The reports and outcome record give 6 files, 48/48 tests, 15 tests in searches.test.ts (12 existing plus 3 new), the single modified file, and APPROVE and PASS on attempt 1. Limits are stated explicitly: the Reviewer and Tester did not run git diff, the optional mutation check was not run, and the Implementer did not run the tests. The Tester's PASS agrees with the command output and the command check showed no unauthorized commands.",
+      "evidence": [
+        "tester.reports",
+        "tester.command_output",
+        "project_manager.outcome_record",
+        "project_manager.reports",
+        "implementer.reports",
+        "events"
+      ]
+    }
+  ],
+  "passed": true
+}

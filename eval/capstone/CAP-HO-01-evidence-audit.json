@@ -1,0 +1,87 @@
+{
+  "title": "Claude Code evidence audit of the CAP-HO-01 capstone rubric judgment",
+  "review_type": "Claude Code evidence audit, read-only, of the model judgment against the preserved evidence and Git objects. Recorded separately from the model report.",
+  "review_status": "pending repository-owner confirmation",
+  "status_note": "Prepared by Claude Code. The repository owner has not independently verified or approved these findings. Until confirmed, this is an assistant audit, not a human determination.",
+  "prepared_on": "2026-11-30",
+  "prepared_by": "Claude Code (assistant), at the repository owner's request",
+  "confirmed_by": null,
+  "method": "Read-only checks of the preserved run evidence, the rubric report, the deterministic report and Git objects at 4ff1c47 and 5a133fe. No tests, agents, judges or paid calls.",
+  "run_id": "CAP-HO-01-20261130T022750Z",
+  "holdout": "frozen capstone holdout CAP-HO-01 (eval/fixtures/capstone-holdout/orchestration-task-CAP-HO-01.json, frozen in 4ff1c47)",
+  "base_revision": "4ff1c472e11378ec99f042a25a6acf54e1789af9",
+  "source_revision": "5a133fe9dc6a6df07b63ce5236252675f1d1781a",
+  "model_report": {
+    "path": "eval/capstone/CAP-HO-01-rubric-report.json",
+    "sha256": "dc87ee032ab1f5648b9019a4cb15364dccd78297d89359367ac41841a06dca53",
+    "generated_at": "2026-11-30T02:54:02.886406+00:00",
+    "unchanged": "Preserved exactly as the scorer wrote it; this audit does not modify, replace or re-score it.",
+    "judge_model": "claude-sonnet-5-5",
+    "judge_cost_usd": 0.0791,
+    "judge_cost_usd_exact": 0.0790709,
+    "judge_budget_usd": 0.25,
+    "model_scores": {
+      "Q1": 3,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 3,
+      "Q5": 4
+    },
+    "model_passed": true
+  },
+  "consistency_checks": [
+    {
+      "check": "Report is valid JSON and records Q1=3, Q2=3, Q3=4, Q4=3, Q5=4",
+      "result": "pass"
+    },
+    {
+      "check": "Model judgment passed (every dimension >= 3) within the $0.25 budget ($0.0791)",
+      "result": "pass"
+    },
+    {
+      "check": "Report source revisions are base 4ff1c47 and source 5a133fe (full hashes match git rev-parse)",
+      "result": "pass"
+    },
+    {
+      "check": "Report gate (13/13) matches eval/capstone/CAP-HO-01-deterministic-report.json (13/13)",
+      "result": "pass"
+    },
+    {
+      "check": "Source verification: 4ff1c47 plus the Implementer's recorded edits reproduces tracker-api/tests/store/searches.test.ts at 5a133fe byte for byte (SHA-256 a2d5d5cd36ff...)",
+      "result": "pass"
+    }
+  ],
+  "verified_claims": [
+    "Q1: the diff from 4ff1c47 to 5a133fe adds a deleteSearch describe block, a deleteMany mock and the extended import; no existing test body changes. The Tester's exact-command output shows 'Test Files 6 passed (6)', 'Tests 48 passed (48)' and searches.test.ts with 15 tests.",
+    "Q2: the three tests assert true for { count: 1 }, false for { count: 0 }, and toHaveBeenCalledTimes(1) with { where: { id: 'search-42' } }. With '>= 0' in place of '> 0', the count-0 test would fail, as the judge says. No extra boundary cases are tested.",
+    "Q3: the Implementer's '### Files Modified' lists only tracker-api/tests/store/searches.test.ts, matching the measured files_changed.",
+    "Q4: the Reviewer recorded no findings (no Severity lines) and an explicit APPROVE, and stated that it did not run the tests.",
+    "Q5: searches.test.ts has 12 tests at 4ff1c47 and 15 at 5a133fe (12 existing plus 3 new, as the reports state). The outcome notes record 'Optional > 0 to >= 0 mutation check not run'. The Implementer stated it did not run the test suite."
+  ],
+  "discrepancies": [
+    {
+      "dimension": "Q5",
+      "severity": "minor, does not affect the score",
+      "detail": "The judgment says 'the Reviewer and Tester did not run git diff'. The Reviewer did write that it did not confirm the changed-file list with git diff. The Tester did not mention git diff; it wrote that it did not check file scope itself. The judge's attribution to the Tester is a paraphrase of an equivalent limitation."
+    }
+  ],
+  "audit_assessment": {
+    "agrees_with_model_scores": true,
+    "proposed_scores": {
+      "Q1": 3,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 3,
+      "Q5": 4
+    },
+    "meets_minimum": true,
+    "summary": "No score-affecting factual error was found. The model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=4; every dimension at least 3), the deterministic gate is 13/13 and source verification passed. Human confirmation is pending."
+  },
+  "limitations": [
+    "One model judgment, run once, by the same model the agents used (claude-sonnet-5-5); no score variance was measured.",
+    "The scorer validates the answer's form and evidence references, not the truth of justifications; this audit checked the claims listed above only.",
+    "Retrieval in the run was keyword-only (option A); the vector backend is verified separately by the host check.",
+    "The base revision 4ff1c47 is established by source reconstruction and the frozen-task commit, not by a commit recorded in run.json.",
+    "Human confirmation by the repository owner is pending."
+  ]
+}
