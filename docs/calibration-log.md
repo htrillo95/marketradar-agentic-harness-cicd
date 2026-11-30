@@ -567,3 +567,31 @@ Other measurements:
 | CAP-HO-03 | Adversarial | yes (`4ff1c47`) | no | no |
 
 **Rubric level 4's "normal, edge, and adversarial cases" is not complete:** only the normal case has run. One holdout run and two rubric-scored runs are not a compliance rate or a measure of score variance.
+
+## Measurement confounder: agent model change (criterion 10 impact analysis)
+
+**Type:** a measurement confounder found while preparing `docs/capstone/impact-report.md`. This is **not** a calibration change driven by evaluation. No threshold, rubric, evaluator, prompt, grant or pipeline setting was changed because of it, and no earlier entry in this log is altered.
+
+**Finding.** The `modelUsage` records in the preserved agent transcripts (`eval/capstone/evidence/<run-id>/0*.jsonl`; 32 transcripts, one model each) show:
+- **MR-CAP-001 to MR-CAP-005:** `claude-opus-5-5` (22 agent sessions).
+- **MR-CAP-006 and CAP-HO-01:** `claude-sonnet-5-5` (10 agent sessions).
+
+`scripts/orchestrate.py` passes `--model` only when one is given, and no run gave one, so the change came from the environment's default model. It was not a recorded decision. The earlier entries in this log did not record the agent model.
+
+**Effect on measurements:**
+- **Cost per run** fell from $0.525249–$0.847266 (Opus runs) to $0.318586–$0.330278 (Sonnet runs), per `eval/capstone/<run>-deterministic-report.json`.
+- **Tokens and agent processing time** also differ between runs.
+- **These differences cannot be credited to orchestration improvements.** The model, the task and the pipeline or governance version all changed between runs, and no run compares the two models on the same task.
+- **Not affected:** the evaluator's 13-check results and the D18 conclusions. They rest on what each Tester ran and on enforcement by the hook and orchestrator, not on cost.
+- **A possible effect:**
+  - The Tester's attempted breaches (MR-CAP-002 to MR-CAP-004) and the first compliant run (MR-CAP-005) were all on Opus. The two later compliant runs (MR-CAP-006, CAP-HO-01) were on Sonnet.
+  - Enforcement does not depend on the model. Whether the two models *attempt* breaches at different rates is not measured.
+
+**Unchanged:**
+- all evaluator scores;
+- the rubric judgments: MR-CAP-006 3/3/4/3/3; CAP-HO-01 3/3/4/3/4;
+- the audit statuses: both pending repository-owner confirmation, with the MR-CAP-006 audit proposing Q4=2.
+
+**Rule going forward:** record the agent model for each run, from `modelUsage`, alongside its cost.
+
+The full Module 1 and within-capstone comparison is in `docs/capstone/impact-report.md`.

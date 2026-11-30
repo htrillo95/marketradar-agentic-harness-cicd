@@ -1,16 +1,39 @@
 # Capstone evaluation: orchestrated runs
 
-This directory holds the evaluator for runs produced by `scripts/orchestrate.py` and the preserved evidence of the six live runs that exist:
+This directory holds the evaluator for runs produced by `scripts/orchestrate.py` and the preserved evidence of the seven live runs that exist:
 
 - MR-CAP-001: four roles, 13/13.
 - MR-CAP-002: five roles with `--review`, 10/13. See the governance finding below.
-- MR-CAP-003: five roles with `--review`, escalated, 9/13. This was the live validation of the D18 remediation.
-- MR-CAP-004: five roles with `--review`, escalated, 8/13. This was the live validation of the D18 Tester command rules.
+- MR-CAP-003: configured for five roles with `--review`; four agent sessions ran, because the run escalated before the Project Manager; 9/13. This was the live validation of the D18 remediation.
+- MR-CAP-004: configured for five roles with `--review`; four agent sessions ran, because the run escalated before the Project Manager; 8/13. This was the live validation of the D18 Tester command rules.
 - MR-CAP-005: five roles with `--review`, complete, **13/13**. This was the live validation of the revised D18 Tester rules (v1.7.4). D18 is resolved on this evidence.
 - MR-CAP-006: five roles with `--review`, complete, **13/13**. This was the first run in the dedicated run container (`scripts/run-orchestration.sh`), with test containment and cost budgets (capstone E-6).
 - CAP-HO-01: five roles with `--review`, complete, **13/13**. This was the first run of a frozen holdout task (normal case). CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen and have not been run (`eval/fixtures/capstone-holdout/README.md`).
 
 MR-CAP-006 and CAP-HO-01 were also scored on the Q1–Q5 quality rubric (`eval/capstone/rubric.json`, `eval/capstone/score_run_rubric.py`). See "Rubric evaluation" in their sections.
+
+## Agent model per run
+
+The agent model changed between runs. This was found during the criterion 10 impact analysis (`docs/capstone/impact-report.md`). It was not a deliberate calibration change.
+
+| Runs | Agent model | Agent sessions |
+|---|---|---|
+| MR-CAP-001 to MR-CAP-005 | `claude-opus-5-5` | 22 (4, 5, 4, 4, 5) |
+| MR-CAP-006, CAP-HO-01 | `claude-sonnet-5-5` | 10 (5, 5) |
+
+- **Evidence:** the `modelUsage` record in each preserved agent transcript, `evidence/<run-id>/0*.jsonl`.
+  - Every one of the 32 transcripts records exactly one model.
+  - No run mixes models.
+- **Where the model came from:** `scripts/orchestrate.py` passes `--model` only when one is given, and none was given, so each session used the environment's default.
+- **Rubric judges:** both judgments (MR-CAP-006, CAP-HO-01) also used `claude-sonnet-5-5`. This is recorded in each rubric report.
+- **What this means for cost.** Cost per run fell from $0.525249–$0.847266 on Opus to $0.318586–$0.330278 on Sonnet (the deterministic reports). That reduction **cannot be credited to orchestration improvements**, because three things changed at once:
+  - the model;
+  - the task, since every run had a different one;
+  - the pipeline and governance version.
+
+  No run compares the two models on the same task.
+
+The evaluator scores, the rubric judgments and the audit statuses below are unchanged. The full comparison is in `docs/capstone/impact-report.md`.
 
 ## Evaluate a run
 
