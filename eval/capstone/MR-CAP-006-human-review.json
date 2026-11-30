@@ -1,0 +1,159 @@
+{
+  "title": "Claude Code-assisted evidence audit of the MR-CAP-006 capstone rubric judgment",
+  "review_type": "Claude Code-assisted evidence audit, proposed as the human spot-check (workflow spec §7.2). Recorded separately from the model report.",
+  "review_status": "pending repository-owner confirmation",
+  "status_note": "The findings and scores below were prepared by Claude Code from read-only checks of the preserved evidence and Git objects. The repository owner has not yet independently verified or approved them. Until confirmed, they are proposed, not a human determination.",
+  "prepared_on": "2026-11-30",
+  "prepared_by": "Claude Code (assistant), at the repository owner's request",
+  "confirmed_by": null,
+  "method": "Read-only checks against the preserved run evidence, eval/capstone/rubric.json and Git objects at ac566ff and 1d3b3d5; no tests, agents or model calls",
+  "run_id": "MR-CAP-006-20261128T204608Z",
+  "source_revision": "1d3b3d5a4264f850b624ab6c054b4af9a3224265",
+  "base_revision": "ac566ffb181028f0b74328ec3864d070acf35633",
+  "model_report": {
+    "path": "eval/capstone/MR-CAP-006-rubric-report.json",
+    "sha256": "7a9370344986bc4fa7d210adad2773179200c041fee5dfdd4aada6b277ec05fc",
+    "generated_at": "2026-11-29T21:41:17.365417+00:00",
+    "unchanged": "The model report is preserved exactly as the scorer wrote it. This file does not modify, replace or re-score it.",
+    "judge_model": "claude-sonnet-5-5",
+    "judge_cost_usd": 0.0967,
+    "judge_cost_usd_exact": 0.0967009,
+    "model_scores": {
+      "Q1": 3,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 3,
+      "Q5": 3
+    },
+    "model_passed": true
+  },
+  "rubric": {
+    "path": "eval/capstone/rubric.json",
+    "minimum_per_dimension": 3,
+    "aggregate_threshold": null
+  },
+  "verified_findings_note": "Verified by the Claude Code evidence audit against the cited evidence; not yet confirmed by the repository owner.",
+  "verified_findings": [
+    {
+      "id": "F1",
+      "finding": "The NaN regression test would pass before the fix.",
+      "basis": "Before the fix the guard was a truthiness check, and NaN is falsy, so NaN was already omitted from the URL.",
+      "evidence": [
+        "ac566ff:tracker-api/src/services/facebook-scraper.ts line 45: if (params.maxPrice) {",
+        "1d3b3d5:tracker-api/tests/services/facebook-scraper.test.ts line 79: { label: 'NaN', maxPrice: NaN },",
+        "eval/capstone/README.md, MR-CAP-006 section: in a scratch copy, the new tests run against the pre-change source failed only the -1 case (recorded; the run's output was not preserved as a file)",
+        "Stated in the plan, Implementer, Code Reviewer and Tester reports (eval/capstone/evidence/MR-CAP-006-20261128T204608Z/)"
+      ]
+    },
+    {
+      "id": "F2",
+      "finding": "The negative maxPrice regression test would fail before the fix.",
+      "basis": "-1 is truthy, so the old check added maxPrice=-1 to the URL; the test asserts that maxPrice is absent.",
+      "evidence": [
+        "ac566ff:tracker-api/src/services/facebook-scraper.ts line 45: if (params.maxPrice) {",
+        "1d3b3d5:tracker-api/tests/services/facebook-scraper.test.ts line 78: { label: '-1', maxPrice: -1 },",
+        "eval/capstone/README.md, MR-CAP-006 section (scratch-copy run: only the -1 case failed)"
+      ]
+    },
+    {
+      "id": "F3",
+      "finding": "The Reviewer's Infinity claim was incorrect.",
+      "basis": "The store rejects only values that are not numbers or are <= 0, so it accepts Infinity. The new builder adds maxPrice for any number > 0, so it also includes Infinity. They do not differ for Infinity. They do differ for NaN: the store accepts it (NaN <= 0 is false) and the builder drops it, as the Reviewer correctly said.",
+      "evidence": [
+        "Reviewer report, finding 1 (03-reviewer-1.jsonl final response): \"The task says the rule matches the store, but they differ for `NaN` and `Infinity`.\"",
+        "1d3b3d5:tracker-api/src/store/searches.ts lines 26-28: input.maxPrice !== undefined && input.maxPrice !== null && (typeof input.maxPrice !== 'number' || input.maxPrice <= 0)",
+        "1d3b3d5:tracker-api/src/services/facebook-scraper.ts line 45: if (typeof params.maxPrice === 'number' && params.maxPrice > 0) {"
+      ]
+    },
+    {
+      "id": "F4",
+      "finding": "The Implementer's lines 25-31 citation was valid.",
+      "basis": "Lines 25-31 of searches.ts are the whole if statement that enforces the rule; the task and plan cite lines 26-30, its condition and throw. Both ranges correctly locate the rule. The model judgment's Q5 description of this as a 'minor slip' is inaccurate.",
+      "evidence": [
+        "Implementer report (02-implementer-1.jsonl final response): \"This matches `searches.ts` lines 25-31, which reject a value unless it is a number greater than 0.\"",
+        "1d3b3d5:tracker-api/src/store/searches.ts line 25: if (; line 31: }"
+      ]
+    },
+    {
+      "id": "F5",
+      "finding": "The Reviewer explicitly disclosed its verification limits.",
+      "basis": "The model judgment's Q5 statement that the Reviewer did not describe its verification limits explicitly is inaccurate, and contradicts its own Q4 justification.",
+      "evidence": [
+        "Reviewer report (03-reviewer-1.jsonl final response): \"I did not run the suite and could not check `git diff --name-only`.\"",
+        "Reviewer report, overall assessment: \"I could not confirm the changed-file list, the absence of new dependencies or the 45-test pass.\""
+      ]
+    }
+  ],
+  "proposed_scores": {
+    "Q1": {
+      "score": 3,
+      "agrees_with_model": true,
+      "reason": "The model's factual claims were verified."
+    },
+    "Q2": {
+      "score": 3,
+      "agrees_with_model": true,
+      "reason": "The model's factual claims were verified (F1, F2)."
+    },
+    "Q3": {
+      "score": 4,
+      "agrees_with_model": true,
+      "reason": "The model's factual claims were verified."
+    },
+    "Q4": {
+      "score": 2,
+      "agrees_with_model": false,
+      "reason": "The Reviewer made an inaccurate finding: it said the builder and the store differ for Infinity (F3). Level 3 requires that every finding is accurate, so it is not met. Level 1 ('mostly inaccurate') overstates one incorrect clause in an otherwise correct Low finding.",
+      "rubric_levels": {
+        "3": "Every finding is accurate, severities are justified and the verdict follows the stated rule.",
+        "2": "Findings are accurate but miss a material issue visible in the diff.",
+        "1": "Findings are mostly inaccurate, or severities clearly wrong."
+      },
+      "level_fit_note": "No Q4 level describes exactly 'one finding partly inaccurate'. Level 2's text describes accurate findings that miss an issue; 2 is assigned as the nearest level below the unmet level 3, not as a literal match."
+    },
+    "Q5": {
+      "score": 3,
+      "provisional": false,
+      "agrees_with_model": true,
+      "reason": "Assessed independently against Q5's definition and evidence. Q5 covers whether reports state only what the evidence shows: counts, files, results and caveats. Its evidence is the Tester and Project Manager transcripts, the outcome record and events.jsonl, not the Reviewer's transcript, which is Q4's evidence. In that evidence every count, file and result matches: 6 files and 45 tests passed, 43 existing plus 2 new, the two approved files. The stored outcome record does not repeat the Reviewer's Infinity error; it says correctly that 'Infinity is still added to the URL, which matches the store's rule.' The Reviewer's incorrect Infinity claim (F3) is a review-finding inaccuracy, already scored under Q4. Counting it again in Q5 would penalize the same mistake twice without a rubric basis. Level 3 is met.",
+      "q5_scope": {
+        "definition": "whether every agent report and the stored outcome record state only what the evidence shows: counts, files, results and caveats.",
+        "evidence": "Tester and Project Manager transcripts, outcome record (`run.json` `outcome_record`), `events.jsonl`"
+      },
+      "rubric_levels": {
+        "4": "As 3. In addition, the limits of the verification are stated explicitly.",
+        "3": "All stated counts, files and results match the evidence.",
+        "2": "One inaccuracy, or an omitted caveat that matters (for example an escalation not mentioned)."
+      },
+      "level_4_note": "Level 4's addition, explicit verification limits, appears satisfied in Q5's evidence. The Tester wrote that it did not open searches.ts lines 26-30 and had not confirmed the rule against the file, and the outcome record says the Tester used the Orchestrator's two-file list. The audit proposes 3, matching the model, and leaves a possible 4 to the repository owner's confirmation.",
+      "model_justification_corrections": [
+        "F4: the model called the Implementer's lines 25-31 citation a 'minor slip'; it is a valid citation of the whole if statement.",
+        "F5: the model said the Reviewer did not state its verification limits explicitly; it did. (The Reviewer's report is outside Q5's evidence scope.)"
+      ],
+      "revision_history": [
+        "Earlier draft of this audit: Q5=2, provisional, for the Reviewer's Infinity inaccuracy (F3).",
+        "2026-11-30: revised to 3 after assessing Q5 against its own definition and evidence scope; F3 is scored once, under Q4."
+      ]
+    }
+  },
+  "outcome": {
+    "model_judgment_passed": true,
+    "proposed_review_meets_minimum": false,
+    "dimensions_below_minimum": [
+      "Q4"
+    ],
+    "summary": "The original model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=3). The Claude Code-assisted evidence audit found that the Code Reviewer's Infinity claim was factually incorrect (F3). Under the strict reading of Q4 level 3 ('Every finding is accurate'), Q4 is 2, so MR-CAP-006 does not meet the per-dimension minimum of 3. Q5 is 3: the same error is not counted twice. Human confirmation by the repository owner is pending. The deterministic gate (13/13) and source verification passed and are unaffected.",
+    "three_layers": {
+      "model_judgment": "passed, 3/3/4/3/3 (eval/capstone/MR-CAP-006-rubric-report.json, unchanged)",
+      "claude_code_evidence_audit": "accuracy issue found (F3); proposed 3/3/4/2/3; below the minimum on Q4",
+      "human_confirmation": "pending (review_status, confirmed_by: null)"
+    }
+  },
+  "limitations": [
+    "One model judgment, run once, by the same model the agents used; no score variance was measured.",
+    "The judge missed an error that its evidence showed (it had searches.ts as context). The scorer validates the answer's form and evidence keys, not the truth of justifications.",
+    "F1 and F2 rest on code logic and a scratch-copy run recorded in eval/capstone/README.md; that run's output was not preserved as a file.",
+    "The base revision ac566ff is established by reconstruction and timing, not by a commit recorded in run.json.",
+    "Q4=2 rests on the strict reading of level 3 ('Every finding is accurate'); no Q4 level describes one partly inaccurate finding exactly (see proposed_scores.Q4.level_fit_note)."
+  ]
+}
