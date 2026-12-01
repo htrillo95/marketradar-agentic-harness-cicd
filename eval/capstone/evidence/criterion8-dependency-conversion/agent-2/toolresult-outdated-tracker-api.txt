@@ -1,0 +1,59 @@
+Exit code 1
+{
+  "@prisma/client": {
+    "current": "6.19.3",
+    "wanted": "6.19.3",
+    "latest": "7.10.1",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/@prisma/client"
+  },
+  "@types/node": {
+    "current": "24.13.3",
+    "wanted": "24.19.4",
+    "latest": "26.6.11",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/@types/node"
+  },
+  "express": {
+    "current": "5.2.1",
+    "wanted": "5.3.0",
+    "latest": "5.3.0",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/express"
+  },
+  "playwright": {
+    "current": "1.61.1",
+    "wanted": "1.65.1",
+    "latest": "1.65.1",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/playwright"
+  },
+  "prisma": {
+    "current": "6.19.3",
+    "wanted": "6.19.3",
+    "latest": "8.0.0-rc.36",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/prisma"
+  },
+  "tsx": {
+    "current": "4.23.0",
+    "wanted": "4.23.15",
+    "latest": "4.23.15",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/tsx"
+  },
+  "typescript": {
+    "current": "5.9.3",
+    "wanted": "5.9.3",
+    "latest": "7.0.2",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/typescript"
+  },
+  "vitest": {
+    "current": "3.2.7",
+    "wanted": "3.2.7",
+    "latest": "5.1.2",
+    "dependent": "tracker-api",
+    "location": "/workspace/tracker-api/node_modules/vitest"
+  }
+}

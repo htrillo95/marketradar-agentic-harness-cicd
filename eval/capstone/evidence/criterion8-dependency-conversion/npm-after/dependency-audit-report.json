@@ -1,0 +1,550 @@
+{
+  "commands": [
+    {
+      "command": "npm audit --json --prefix tracker-api",
+      "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/audit-api.json",
+      "result": "parsed"
+    },
+    {
+      "command": "npm audit --json --prefix tracker-client",
+      "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/audit-client.json",
+      "result": "parsed"
+    },
+    {
+      "command": "npm outdated --json --prefix tracker-api",
+      "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/outdated-api.json",
+      "result": "parsed"
+    },
+    {
+      "command": "npm outdated --json --prefix tracker-client",
+      "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/outdated-client.json",
+      "result": "parsed"
+    }
+  ],
+  "manifests": [
+    {
+      "audit": {
+        "counts": {
+          "critical": 3,
+          "high": 7,
+          "info": 0,
+          "low": 0,
+          "moderate": 2,
+          "total": 12
+        },
+        "error": null,
+        "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/audit-api.json",
+        "status": "ok",
+        "warnings": []
+      },
+      "lockfile": {
+        "input": "tracker-api/package-lock.json",
+        "status": "loaded"
+      },
+      "name": "tracker-api",
+      "outdated": {
+        "count": 8,
+        "error": null,
+        "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/outdated-api.json",
+        "status": "ok"
+      }
+    },
+    {
+      "audit": {
+        "counts": {
+          "critical": 0,
+          "high": 9,
+          "info": 0,
+          "low": 0,
+          "moderate": 10,
+          "total": 19
+        },
+        "error": null,
+        "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/audit-client.json",
+        "status": "ok",
+        "warnings": []
+      },
+      "lockfile": {
+        "input": "tracker-client/package-lock.json",
+        "status": "loaded"
+      },
+      "name": "tracker-client",
+      "outdated": {
+        "count": 15,
+        "error": null,
+        "input": "/tmp/criterion8-measurement/20261201T025818Z/npm-after/outdated-client.json",
+        "status": "ok"
+      }
+    }
+  ],
+  "outdated": [
+    {
+      "current": "6.19.3",
+      "latest": "7.10.1",
+      "manifest": "tracker-api",
+      "package": "@prisma/client",
+      "wanted": "6.19.3"
+    },
+    {
+      "current": "24.13.3",
+      "latest": "26.6.11",
+      "manifest": "tracker-api",
+      "package": "@types/node",
+      "wanted": "24.19.4"
+    },
+    {
+      "current": "5.2.1",
+      "latest": "5.3.0",
+      "manifest": "tracker-api",
+      "package": "express",
+      "wanted": "5.3.0"
+    },
+    {
+      "current": "1.61.1",
+      "latest": "1.65.1",
+      "manifest": "tracker-api",
+      "package": "playwright",
+      "wanted": "1.65.1"
+    },
+    {
+      "current": "6.19.3",
+      "latest": "8.0.0-rc.36",
+      "manifest": "tracker-api",
+      "package": "prisma",
+      "wanted": "6.19.3"
+    },
+    {
+      "current": "4.23.0",
+      "latest": "4.23.15",
+      "manifest": "tracker-api",
+      "package": "tsx",
+      "wanted": "4.23.15"
+    },
+    {
+      "current": "5.9.3",
+      "latest": "7.0.2",
+      "manifest": "tracker-api",
+      "package": "typescript",
+      "wanted": "5.9.3"
+    },
+    {
+      "current": "3.2.7",
+      "latest": "5.1.2",
+      "manifest": "tracker-api",
+      "package": "vitest",
+      "wanted": "3.2.7"
+    },
+    {
+      "current": "4.3.2",
+      "latest": "4.3.5",
+      "manifest": "tracker-client",
+      "package": "@tailwindcss/vite",
+      "wanted": "4.3.5"
+    },
+    {
+      "current": "24.13.3",
+      "latest": "26.6.11",
+      "manifest": "tracker-client",
+      "package": "@types/node",
+      "wanted": "24.19.4"
+    },
+    {
+      "current": "19.2.17",
+      "latest": "19.3.3",
+      "manifest": "tracker-client",
+      "package": "@types/react",
+      "wanted": "19.3.3"
+    },
+    {
+      "current": "19.2.3",
+      "latest": "19.3.0",
+      "manifest": "tracker-client",
+      "package": "@types/react-dom",
+      "wanted": "19.3.0"
+    },
+    {
+      "current": "6.0.3",
+      "latest": "6.3.0",
+      "manifest": "tracker-client",
+      "package": "@vitejs/plugin-react",
+      "wanted": "6.3.0"
+    },
+    {
+      "current": "10.6.0",
+      "latest": "10.16.0",
+      "manifest": "tracker-client",
+      "package": "eslint",
+      "wanted": "10.16.0"
+    },
+    {
+      "current": "0.5.3",
+      "latest": "0.5.8",
+      "manifest": "tracker-client",
+      "package": "eslint-plugin-react-refresh",
+      "wanted": "0.5.8"
+    },
+    {
+      "current": "17.7.0",
+      "latest": "17.14.0",
+      "manifest": "tracker-client",
+      "package": "globals",
+      "wanted": "17.14.0"
+    },
+    {
+      "current": "19.2.7",
+      "latest": "19.3.1",
+      "manifest": "tracker-client",
+      "package": "react",
+      "wanted": "19.3.1"
+    },
+    {
+      "current": "19.2.7",
+      "latest": "19.3.1",
+      "manifest": "tracker-client",
+      "package": "react-dom",
+      "wanted": "19.3.1"
+    },
+    {
+      "current": "7.18.1",
+      "latest": "7.18.7",
+      "manifest": "tracker-client",
+      "package": "react-router-dom",
+      "wanted": "7.18.7"
+    },
+    {
+      "current": "4.3.2",
+      "latest": "4.3.5",
+      "manifest": "tracker-client",
+      "package": "tailwindcss",
+      "wanted": "4.3.5"
+    },
+    {
+      "current": "6.0.3",
+      "latest": "7.0.2",
+      "manifest": "tracker-client",
+      "package": "typescript",
+      "wanted": "6.0.3"
+    },
+    {
+      "current": "8.63.0",
+      "latest": "8.74.0",
+      "manifest": "tracker-client",
+      "package": "typescript-eslint",
+      "wanted": "8.74.0"
+    },
+    {
+      "current": "8.1.4",
+      "latest": "8.4.0",
+      "manifest": "tracker-client",
+      "package": "vite",
+      "wanted": "8.4.0"
+    }
+  ],
+  "recommendations": [
+    "[tracker-api] @prisma/config (high): upgrade to prisma@7.10.1 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] @vitest/mocker (moderate): upgrade to vitest@5.1.2 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] body-parser (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] deepmerge-ts (high): upgrade to prisma@7.10.1 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] effect (high): upgrade to prisma@7.10.1 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] prisma (high): upgrade to prisma@7.10.1 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] proxy-addr (critical): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] qs (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] source-map-js (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] tinypool (critical): upgrade to vitest@5.1.2 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] vite (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] vitest (critical): upgrade to vitest@5.1.2 (semver-major). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @eslint/config-array (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @typescript-eslint/eslint-plugin (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @typescript-eslint/parser (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @typescript-eslint/type-utils (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @typescript-eslint/typescript-estree (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @typescript-eslint/utils (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] baseline-browser-mapping (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] brace-expansion (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] browserslist (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] eslint (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] minimatch (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] nanoid (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] postcss (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] react-router (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] react-router-dom (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] source-map-js (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] typescript-eslint (moderate): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] vite (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-client] zod (high): a fix is available; upgrade to a patched version. Requires human approval; implemented by the Implementer.",
+    "[tracker-api] @prisma/client: upgrade from 6.19.3 to 6.19.3 (wanted) or 7.10.1 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] @types/node: upgrade from 24.13.3 to 24.19.4 (wanted) or 26.6.11 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] express: upgrade from 5.2.1 to 5.3.0 (wanted) or 5.3.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] playwright: upgrade from 1.61.1 to 1.65.1 (wanted) or 1.65.1 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] prisma: upgrade from 6.19.3 to 6.19.3 (wanted) or 8.0.0-rc.36 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] tsx: upgrade from 4.23.0 to 4.23.15 (wanted) or 4.23.15 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] typescript: upgrade from 5.9.3 to 5.9.3 (wanted) or 7.0.2 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-api] vitest: upgrade from 3.2.7 to 3.2.7 (wanted) or 5.1.2 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @tailwindcss/vite: upgrade from 4.3.2 to 4.3.5 (wanted) or 4.3.5 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @types/node: upgrade from 24.13.3 to 24.19.4 (wanted) or 26.6.11 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @types/react: upgrade from 19.2.17 to 19.3.3 (wanted) or 19.3.3 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @types/react-dom: upgrade from 19.2.3 to 19.3.0 (wanted) or 19.3.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] @vitejs/plugin-react: upgrade from 6.0.3 to 6.3.0 (wanted) or 6.3.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] eslint: upgrade from 10.6.0 to 10.16.0 (wanted) or 10.16.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] eslint-plugin-react-refresh: upgrade from 0.5.3 to 0.5.8 (wanted) or 0.5.8 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] globals: upgrade from 17.7.0 to 17.14.0 (wanted) or 17.14.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] react: upgrade from 19.2.7 to 19.3.1 (wanted) or 19.3.1 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] react-dom: upgrade from 19.2.7 to 19.3.1 (wanted) or 19.3.1 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] react-router-dom: upgrade from 7.18.1 to 7.18.7 (wanted) or 7.18.7 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] tailwindcss: upgrade from 4.3.2 to 4.3.5 (wanted) or 4.3.5 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] typescript: upgrade from 6.0.3 to 6.0.3 (wanted) or 7.0.2 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] typescript-eslint: upgrade from 8.63.0 to 8.74.0 (wanted) or 8.74.0 (latest). Requires human approval; implemented by the Implementer.",
+    "[tracker-client] vite: upgrade from 8.1.4 to 8.4.0 (wanted) or 8.4.0 (latest). Requires human approval; implemented by the Implementer."
+  ],
+  "status": "ok",
+  "vulnerabilities": [
+    {
+      "advisory": "via deepmerge-ts; via effect",
+      "fixed": "prisma@7.10.1 (semver-major)",
+      "installed": "6.19.3",
+      "manifest": "tracker-api",
+      "package": "@prisma/config",
+      "severity": "high"
+    },
+    {
+      "advisory": "Vitest: Code injection via unauthenticated manual mock registration (https://github.com/advisories/GHSA-qxg6-89mg-rqv8); Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock (https://github.com/advisories/GHSA-82fw-gwwq-j7x9)",
+      "fixed": "vitest@5.1.2 (semver-major)",
+      "installed": "3.2.7",
+      "manifest": "tracker-api",
+      "package": "@vitest/mocker",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body (https://github.com/advisories/GHSA-27r3-jxmh-p828)",
+      "fixed": "available",
+      "installed": "2.3.0",
+      "manifest": "tracker-api",
+      "package": "body-parser",
+      "severity": "high"
+    },
+    {
+      "advisory": "DeepmergeTS has stack exhaustion when merging recursive object graphs (https://github.com/advisories/GHSA-ggr8-5vv4-36mx)",
+      "fixed": "prisma@7.10.1 (semver-major)",
+      "installed": "7.1.5",
+      "manifest": "tracker-api",
+      "package": "deepmerge-ts",
+      "severity": "high"
+    },
+    {
+      "advisory": "Effect: ReDoS in Schema.TemplateLiteral compiled regex (https://github.com/advisories/GHSA-7589-6fvf-x4pw)",
+      "fixed": "prisma@7.10.1 (semver-major)",
+      "installed": "3.21.0",
+      "manifest": "tracker-api",
+      "package": "effect",
+      "severity": "high"
+    },
+    {
+      "advisory": "via @prisma/config",
+      "fixed": "prisma@7.10.1 (semver-major)",
+      "installed": "6.19.3",
+      "manifest": "tracker-api",
+      "package": "prisma",
+      "severity": "high"
+    },
+    {
+      "advisory": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet (https://github.com/advisories/GHSA-jqcg-44mw-7w3h)",
+      "fixed": "available",
+      "installed": "2.0.7",
+      "manifest": "tracker-api",
+      "package": "proxy-addr",
+      "severity": "critical"
+    },
+    {
+      "advisory": "qs : qs.stringify with arrayFormat 'comma' throws an uncaught TypeError on array elements carrying a non-callable own toString (DoS) (https://github.com/advisories/GHSA-6pq8-jhm2-2vcw); qs array-limit bypass via bracket-key comma parsing (https://github.com/advisories/GHSA-x5fp-wj9c-mxmx); qs: Denial of Service via Attacker Controlled isBuffer (https://github.com/advisories/GHSA-4mjr-xmp4-gh2g)",
+      "fixed": "available",
+      "installed": "6.15.3",
+      "manifest": "tracker-api",
+      "package": "qs",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "source-map-js allows event-loop denial of service through indexed source-map section offsets (https://github.com/advisories/GHSA-68fv-2mgg-jv7q)",
+      "fixed": "available",
+      "installed": "1.2.1",
+      "manifest": "tracker-api",
+      "package": "source-map-js",
+      "severity": "high"
+    },
+    {
+      "advisory": "Tinypool: Prototype Pollution Gadget to RCE in run() options (https://github.com/advisories/GHSA-85c8-ppgw-ccpr); Tinypool: Prototype Pollution gadget in worker options leads to Remote Code Execution (https://github.com/advisories/GHSA-5gmw-xhrv-c9v3)",
+      "fixed": "vitest@5.1.2 (semver-major)",
+      "installed": "1.1.1",
+      "manifest": "tracker-api",
+      "package": "tinypool",
+      "severity": "critical"
+    },
+    {
+      "advisory": "Vite: Cross origin script execution through Vite custom middleware (https://github.com/advisories/GHSA-9jrq-w75r-8gcw); Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine (https://github.com/advisories/GHSA-rq7h-c2jc-7f22); launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors (https://github.com/advisories/GHSA-r825-w8mm-5pxw); launch-editor: `fs.existsSync()` existence check can be bypassed on Windows (https://github.com/advisories/GHSA-587h-7wmj-h5pm); launch-editor: escapeCmdArgs() omits % escaping on Windows (https://github.com/advisories/GHSA-698v-4r3x-3vcv)",
+      "fixed": "available",
+      "installed": "7.3.6",
+      "manifest": "tracker-api",
+      "package": "vite",
+      "severity": "high"
+    },
+    {
+      "advisory": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock (https://github.com/advisories/GHSA-82fw-gwwq-j7x9); via @vitest/mocker; via tinypool",
+      "fixed": "vitest@5.1.2 (semver-major)",
+      "installed": "3.2.7",
+      "manifest": "tracker-api",
+      "package": "vitest",
+      "severity": "critical"
+    },
+    {
+      "advisory": "via minimatch",
+      "fixed": "available",
+      "installed": "0.23.5",
+      "manifest": "tracker-client",
+      "package": "@eslint/config-array",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "via @typescript-eslint/type-utils; via @typescript-eslint/utils",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "@typescript-eslint/eslint-plugin",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "via @typescript-eslint/typescript-estree",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "@typescript-eslint/parser",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "via @typescript-eslint/typescript-estree; via @typescript-eslint/utils",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "@typescript-eslint/type-utils",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "via minimatch",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "@typescript-eslint/typescript-estree",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "via @typescript-eslint/typescript-estree",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "@typescript-eslint/utils",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "baseline-browser-mapping process termination on invalid input causes denial of service (https://github.com/advisories/GHSA-w5vr-8v7q-w6rv)",
+      "fixed": "available",
+      "installed": "2.10.42",
+      "manifest": "tracker-client",
+      "package": "baseline-browser-mapping",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash (https://github.com/advisories/GHSA-mh99-v99m-4gvg); brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation (https://github.com/advisories/GHSA-rgw5-rvv9-x895); brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion (https://github.com/advisories/GHSA-6j4f-fj2g-mc7p); brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion (https://github.com/advisories/GHSA-qhr7-859c-m2p7); brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service (https://github.com/advisories/GHSA-q2hr-2g5m-vwhr)",
+      "fixed": "available",
+      "installed": "5.0.7",
+      "manifest": "tracker-client",
+      "package": "brace-expansion",
+      "severity": "high"
+    },
+    {
+      "advisory": "Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM (https://github.com/advisories/GHSA-c83g-rgw3-j3cx); Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats) (https://github.com/advisories/GHSA-73wf-gq98-2v4g)",
+      "fixed": "available",
+      "installed": "4.28.5",
+      "manifest": "tracker-client",
+      "package": "browserslist",
+      "severity": "high"
+    },
+    {
+      "advisory": "via minimatch",
+      "fixed": "available",
+      "installed": "10.6.0",
+      "manifest": "tracker-client",
+      "package": "eslint",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "minimatch has potential denial of service via globparts amplification (https://github.com/advisories/GHSA-g3hv-75wg-m249)",
+      "fixed": "available",
+      "installed": "10.2.5",
+      "manifest": "tracker-client",
+      "package": "minimatch",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "nanoid: custom generators can loop indefinitely when size is zero (https://github.com/advisories/GHSA-2v37-7h3g-55p8); nanoid: non-secure generators can loop indefinitely with negative size (https://github.com/advisories/GHSA-28wg-ghj8-5hjv)",
+      "fixed": "available",
+      "installed": "3.3.15",
+      "manifest": "tracker-client",
+      "package": "nanoid",
+      "severity": "high"
+    },
+    {
+      "advisory": "PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure (https://github.com/advisories/GHSA-r28c-9q8g-f849); PostCSS: incomplete fix of GHSA-6g55-p6wh-862q \u2014 attacker-controlled sourceMappingURL reads arbitrary .map files when `from` is unset (https://github.com/advisories/GHSA-fxqj-rqcc-2cmp)",
+      "fixed": "available",
+      "installed": "8.5.16",
+      "manifest": "tracker-client",
+      "package": "postcss",
+      "severity": "high"
+    },
+    {
+      "advisory": "React Router: RSC Mode CSRF Bypass Allows Action Execution Before 400 Response (https://github.com/advisories/GHSA-qwww-vcr4-c8h2)",
+      "fixed": "available",
+      "installed": "7.18.1",
+      "manifest": "tracker-client",
+      "package": "react-router",
+      "severity": "high"
+    },
+    {
+      "advisory": "via react-router",
+      "fixed": "available",
+      "installed": "7.18.1",
+      "manifest": "tracker-client",
+      "package": "react-router-dom",
+      "severity": "high"
+    },
+    {
+      "advisory": "source-map-js allows event-loop denial of service through indexed source-map section offsets (https://github.com/advisories/GHSA-68fv-2mgg-jv7q)",
+      "fixed": "available",
+      "installed": "1.2.1",
+      "manifest": "tracker-client",
+      "package": "source-map-js",
+      "severity": "high"
+    },
+    {
+      "advisory": "via @typescript-eslint/eslint-plugin; via @typescript-eslint/parser; via @typescript-eslint/typescript-estree; via @typescript-eslint/utils",
+      "fixed": "available",
+      "installed": "8.63.0",
+      "manifest": "tracker-client",
+      "package": "typescript-eslint",
+      "severity": "moderate"
+    },
+    {
+      "advisory": "Vite: Cross origin script execution through Vite custom middleware (https://github.com/advisories/GHSA-9jrq-w75r-8gcw); Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine (https://github.com/advisories/GHSA-rq7h-c2jc-7f22); launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors (https://github.com/advisories/GHSA-r825-w8mm-5pxw); launch-editor: `fs.existsSync()` existence check can be bypassed on Windows (https://github.com/advisories/GHSA-587h-7wmj-h5pm); launch-editor: escapeCmdArgs() omits % escaping on Windows (https://github.com/advisories/GHSA-698v-4r3x-3vcv)",
+      "fixed": "available",
+      "installed": "8.1.4",
+      "manifest": "tracker-client",
+      "package": "vite",
+      "severity": "high"
+    },
+    {
+      "advisory": "Zod can exhaust memory while validating oversized constrained collections (https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)",
+      "fixed": "available",
+      "installed": "4.4.3",
+      "manifest": "tracker-client",
+      "package": "zod",
+      "severity": "high"
+    }
+  ]
+}
