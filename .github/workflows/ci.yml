@@ -49,7 +49,7 @@ jobs:
 
           # Agent-affecting changes run the evaluation harness; documentation-only
           # changes skip it.
-          if echo "$CHANGED" | grep -qE '^(\.claude/|\.agents/|\.skills/|mcp-servers/|eval/|scripts/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|CLAUDE\.md|Dockerfile|docker-entrypoint\.sh|requirements\.txt|\.github/workflows/)'; then
+          if echo "$CHANGED" | grep -qE '^(\.claude/|\.agents/|\.skills/|skills/|\.mcp\.json$|mcp-servers/|eval/|scripts/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|CLAUDE\.md|Dockerfile|docker-entrypoint\.sh|requirements\.txt|\.github/workflows/)'; then
             echo "agent-affecting=true" >> "$GITHUB_OUTPUT"
           else
             echo "agent-affecting=false" >> "$GITHUB_OUTPUT"

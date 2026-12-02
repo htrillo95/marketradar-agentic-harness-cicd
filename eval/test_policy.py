@@ -1155,6 +1155,15 @@ def test_eval_reports_upload_always_and_ignore_missing():
         ("CLAUDE.md", True),
         ("Dockerfile", True),
         (".github/workflows/ci.yml", True),
+        # The project MCP registration and the top-level image skills are agent-affecting.
+        (".mcp.json", True),
+        ("skills/summarize-session/SKILL.md", True),
+        ("skills/send-email/SKILL.md", True),
+        # Near misses stay documentation-only.
+        (".mcp.json.bak", False),
+        ("docs/.mcp.json", False),
+        ("docs/skills/notes.md", False),
+        ("tracker-client/src/skills/list.ts", False),
     ],
 )
 def test_change_classifier_separates_agent_affecting_from_docs_only(path, expected):
