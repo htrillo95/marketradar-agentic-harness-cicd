@@ -595,3 +595,45 @@ Other measurements:
 **Rule going forward:** record the agent model for each run, from `modelUsage`, alongside its cost.
 
 The full Module 1 and within-capstone comparison is in `docs/capstone/impact-report.md`.
+
+## Dependency-audit conversion measurement (ADR-003, 2026-12-01)
+
+**Type:** a before-and-after measurement of an agent-to-deterministic conversion (capstone rubric criterion 8).
+- It is **not** a harness rubric calibration: no rubric, threshold, evaluator, prompt, grant or agent definition was changed because of it.
+- It is **not** the Module 4.3 integrated regression: no holdout or development task ran through the orchestration. That requirement is **still pending** (see "Module 4.3 — End-to-End Regression Status" above).
+
+**Evidence:** `eval/capstone/evidence/criterion8-dependency-conversion/`, committed in `4b7845269e9ec81a26750f1b63409343d631e2e0`. Its `README.md` and `MANIFEST.sha256` cover method, integrity and every file. Summarized in ADR-003 ("Measurement") and `docs/step-classification.md` ("Dependency audit report").
+
+**Method** (all on 2026-12-01 UTC):
+1. **Inputs:** `bash scripts/run-dependency-audit.sh` saved the four npm outputs (`npm-before/`).
+2. **Before:** three sessions of the reconstructed agent baseline, the `dependency-auditor` agent running the four npm commands itself (`agent-1/` to `agent-3/`).
+   - Configuration: definition v0.2.0, `claude-sonnet-5-5` pinned, Read, Grep and Glob plus exactly the four npm commands, no MCP servers.
+   - Every session had the Bash hook active, ran exactly the four approved commands and made no writes.
+3. **Check:** a second wrapper capture after the sessions (`npm-after/`).
+4. **After:** three runs of `scripts/audit_dependencies_deterministic.py` on the `npm-before` outputs and the two repository lockfiles (`deterministic-1/` to `deterministic-3/`). Each run hashed its six inputs just before running.
+
+**Results:**
+
+| | Agent (3 sessions) | Deterministic (3 runs) |
+|---|---|---|
+| Latency | 33.6–38.3 s per session, end to end (npm plus report in one session) | Report generation: 21.7–24.9 ms. Wrapper end to end (npm plus report): 4.7 s and 40.2 s across two captures. |
+| Model cost | $0.054–$0.137 per session (CLI-reported) | $0 |
+| Vulnerability totals and severities | correct in all three sessions | correct |
+| Individual vulnerable packages | incomplete: tracker-api 8, 9 and 9 of 12; tracker-client 12 of 19 in each session | all 31 (12 and 19) |
+| Outdated packages | tables complete (8 and 15), but all three summaries gave 14 for tracker-client instead of 15 | all 23 (8 and 15) |
+| Output stability | report layout and coverage statements varied between sessions | byte-identical JSON and Markdown from identical saved inputs |
+| Audit clarity (qualitative) | transcript and hook log show what ran; report claims must be checked by hand against the npm output | hashed inputs, recorded parse results, exit codes that separate an input error from a zero count, output reproducible from the saved inputs |
+
+**Limitations:**
+- **Reconstructed baseline, not historical.** The agent was not measured before the conversion.
+- **Pinned model:** `claude-sonnet-5-5`. The definition says `model: inherit`, and the model used before the conversion is unknown.
+- **Default Bash output truncation was kept.** Both `npm audit` results were truncated in the middle in every session, which accounts for most of the missing packages.
+- **Small sample:** three runs on each side, one npm data set.
+- **Slight npm difference:** the two tracker-client `npm audit` captures differ only in dependency-graph `effects` links; counts, packages and severities are identical.
+- **No consistent end-to-end latency improvement is shown.** Report generation time and end-to-end time are not comparable. The wrapper's end-to-end time (4.7–40.2 s) depends on npm's network and cache state.
+- **Audit clarity was evaluated qualitatively.**
+
+**How this relates to the earlier entries above:**
+- **"Before conversion — dependency-auditor agent"** and **"Real npm verification"** recorded that no agent baseline existed when the step was converted on 2026-11-17. That is still historically true. This entry adds a reconstructed baseline measured afterwards; it does not create a historical one.
+- **The 2026-11-17 owner-reported counts** (14 and 22 vulnerable) differ from this measurement's npm data (12 and 19). That is dependency data from a different date, not a discrepancy in either measurement.
+- **"Module 4.3 — End-to-End Regression Status"** says that no agent measurements exist and that ADR-003 remains Proposed. Both statements are superseded for the measurement only: ADR-003 now reads "Implemented and measured; formal acceptance pending". The integrated regression it waits for is still not done.

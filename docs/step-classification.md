@@ -31,9 +31,23 @@ Review schedule: weak candidates are reviewed monthly; steps that are not curren
 
 ## Step: Dependency audit report
 
-- Status: Converted to deterministic (ADR-003, 2026-11-17). Only the report step was converted; the `dependency-auditor` agent still runs the four npm commands.
-- Stability: no harness calibration scores exist for this step; determinism is shown by tests (byte-identical output across runs).
-- Repeatability: the same inputs produce identical JSON and Markdown.
+- Status: Converted to deterministic (ADR-003, 2026-11-17).
+  - Only the report step was converted; the `dependency-auditor` agent still runs the four npm commands.
+  - Measured against the agent on 2026-12-01.
+  - ADR-003's formal acceptance is still pending the Module 4.3 integrated regression check.
+- Why deterministic code suits this step:
+  - It transforms structured npm JSON (`npm audit --json`, `npm outdated --json`) into a report with defined headings.
+  - The inputs, the required output and the validation rules are all known in advance: npm error objects and invalid input are errors, never zero counts.
+  - It needs no open-ended model judgment.
+- Stability, measured on 2026-12-01. There are no harness calibration scores, and no historical pre-conversion measurement exists; the agent baseline is a reconstruction (ADR-003, "Measurement").
+  - **The workflow and its tool boundary are stable.** In all three agent sessions the `dependency-auditor` made the same six tool calls (Read on both `package.json` files, then exactly the four approved npm commands), and the Bash hook authorized each of the four npm commands.
+  - **The agent's report quality was not consistent.** Vulnerability totals and severities were correct every time. But the sessions listed 8, 9 and 9 of 12 tracker-api vulnerable packages and 12 of 19 for tracker-client, mostly because default Bash output truncation cut the middle of the `npm audit` output. All three summaries gave 14 outdated tracker-client packages instead of 15. Layout and coverage statements varied between sessions.
+- Repeatability: the same inputs produce identical JSON and Markdown. Shown by tests, and measured on 2026-12-01: three runs on the same saved npm outputs gave byte-identical reports listing all 31 vulnerable and all 23 outdated packages.
+- Measured comparison:
+  - **Cost:** $0.054–$0.137 per agent run against $0 for the script.
+  - **Report step:** the script takes 21.7–24.9 ms.
+  - **End to end:** no consistent latency improvement is shown. The agent took 33.6–38.3 s, of which the CLI reported 29.6–30.2 s as model API time. The wrapper took 4.7 s and 40.2 s across two captures, dominated by npm.
+  - Details and limitations: ADR-003, "Measurement". Evidence: `eval/capstone/evidence/criterion8-dependency-conversion/`, committed in `4b7845269e9ec81a26750f1b63409343d631e2e0`.
 - Specifiability: the `## Output` section of `.claude/agents/dependency-auditor.md`.
 - Run rate: on demand.
 - Preserved edge cases: npm error objects, empty or invalid JSON and the npm v6 format are reported as errors, never as zero counts; `npm outdated` `{}` means none outdated; npm's own exit codes are ignored. Covered by `eval/test_deterministic_dependency_audit.py`.
