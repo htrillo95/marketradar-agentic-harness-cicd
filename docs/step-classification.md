@@ -91,7 +91,7 @@ Review schedule: weak candidates are reviewed monthly; steps that are not curren
 
 ## Step: Capstone orchestration pipeline steps (`scripts/orchestrate.py`)
 
-- Description: the governed change pipeline used for MR-CAP-001 to MR-CAP-006. Diagram: `docs/orchestration-diagram.md`. Exact behaviour: `docs/capstone/workflow-spec.md` §2.3 and §2.6.
+- Description: the governed change pipeline used for MR-CAP-001 to MR-CAP-006 and CAP-HO-01. Diagram: `docs/orchestration-diagram.md`. Exact behaviour: `docs/capstone/workflow-spec.md` §2.3 and §2.6.
 - Classification:
 
   | Step | Type | Rationale |
@@ -109,9 +109,12 @@ Review schedule: weak candidates are reviewed monthly; steps that are not curren
   | Cost budgets (`run_role()`, `_incomplete()`) | Deterministic | Arithmetic over recorded `total_cost_usd` and the CLI's `error_max_budget_usd` status. |
   | Outcome read-back (`verify_outcome_record()`) | Deterministic | Reads the stored record through the storage server as `orchestrator`. |
   | Post-run evaluation (`eval/capstone/evaluate_orchestrated_run.py`) | Deterministic | 13 checks on the run directory; no model call. |
+  | Rubric scoring gates and source verification (`eval/capstone/score_run_rubric.py`) | Deterministic | Fixed rules, applied in order and failing closed: (1) scores only an acceptance run (`review_required: true`); (2) refuses unless the post-run evaluator passes every check; (3) builds the evidence bundle; (4) with `--base-revision`/`--source-revision`, accepts source evidence only if replaying the Implementer's recorded edits on the base commit reproduces the source commit byte for byte (`verify_source()`); (5) rejects a judgment unless it has exactly one integer score from 0 to 4 per dimension, with a justification and an evidence key; (6) passes the run only if every dimension scores at least 3. None of this needs judgment. |
+  | Q1–Q5 quality judgment (`ClaudeJudge` in `score_run_rubric.py`) | Agent (model) | Whether the acceptance criteria are met, the tests are adequate, the scope is minimal, the review was effective and the reports are accurate needs reasoning over the evidence bundle; it can't be reduced to fixed rules. One tool-less `claude -p` session (`--tools ""`, `--strict-mcp-config`, `--max-budget-usd`). Its output counts only after the deterministic validation above. The `response-file` judge puts a human score through the same validation. |
+  | Evidence audit and owner confirmation | Human-reviewed | Checking a judgment's factual claims against the evidence, and accepting or changing its scores, is a decision for the repository owner, not a model. For MR-CAP-006 and CAP-HO-01 the audits (`eval/capstone/MR-CAP-006-human-review.json`, `eval/capstone/CAP-HO-01-evidence-audit.json`) were prepared by Claude Code. Both read "pending repository-owner confirmation" with `confirmed_by: null`; no owner confirmation is recorded yet. |
   | Plan approval | Human | Required by policy before any file changes (`CLAUDE.md`, "Human Checkpoints"). Agents are denied recording it (`scripts/enforce_approval_gate.py`). |
   | Escalation review and merge | Human | An escalated run stops for a person. The pipeline never commits. |
-- Evidence: six preserved live runs (`eval/capstone/evidence/`). Deterministic tests for every deterministic step are in `eval/test_orchestration.py` and `eval/test_orchestrated_run_evaluator.py`.
+- Evidence: seven preserved live runs (MR-CAP-001 to MR-CAP-006 and the holdout CAP-HO-01, `eval/capstone/evidence/`). Deterministic tests for every deterministic step are in `eval/test_orchestration.py`, `eval/test_orchestrated_run_evaluator.py` and `eval/test_capstone_rubric_scorer.py`.
 - Note: these deterministic steps were written as code from the start, not converted from an agent. They are therefore not conversions in the sense of ADR-001 to ADR-004, and have no before/after measurements.
 - Recommendation: classification recorded; no conversion candidate identified.
 - Next review: 2027-02-18.

@@ -2,9 +2,20 @@
 
 ## Status
 
-Accepted. This records the owner's decisions of 2026-11-28 on `docs/capstone/workflow-spec.md` §4. **Not yet applied:** no capstone run has been rubric-scored, because no judge for this rubric exists (workflow spec AC-07, G4).
+Accepted. This records the owner's decisions of 2026-11-28 on `docs/capstone/workflow-spec.md` §4.
 
-This ADR was written on 2026-11-29, after the decisions; it records them and the evidence available at the time.
+**Applied by model judgment; human review not yet completed** (status updated 2026-12-02):
+- **Scorer implemented:** `eval/capstone/score_run_rubric.py` (`20264ce`; revision-verified source evidence added in `428a79f`). It scores only acceptance runs that pass the deterministic gate, and validates every judgment against `eval/capstone/rubric.json`.
+- **Two runs have one recorded model judgment each,** by `claude-sonnet-5-5`, with the gate at 13/13:
+  - MR-CAP-006: Q1–Q5 = 3/3/4/3/3, passed (`eval/capstone/MR-CAP-006-rubric-report.json`, `58e99b0`);
+  - CAP-HO-01, the frozen holdout: 3/3/4/3/4, passed (`eval/capstone/CAP-HO-01-rubric-report.json`, `fb55ab8`).
+- **Both evidence audits are pending repository-owner confirmation.** The audits were prepared by Claude Code, and both files read `pending repository-owner confirmation` with `confirmed_by: null`.
+  - `eval/capstone/MR-CAP-006-human-review.json` proposes Q4 = 2, below the floor of 3. If the owner confirms that, MR-CAP-006 is not quality-accepted.
+  - `eval/capstone/CAP-HO-01-evidence-audit.json` agrees with the model's scores.
+
+These model judgments are not completed human reviews. No score has been confirmed by the owner, and the floor of 3 has not been calibrated (see Open risks).
+
+This ADR was written on 2026-11-29, after the decisions; it records them and the evidence available at the time. On 2026-12-02 this Status section, the third Consequences bullet and three Open risks (Uncalibrated, Model judge cost and variance, Small sample) were updated; the other sections still describe the position on 2026-11-29.
 
 ## Context
 
@@ -45,7 +56,10 @@ There is no total threshold. The examples in §4.4 come from preserved evidence 
 
 - Quality judgment stays separate from, and behind, the deterministic gate, as in the Module 3 harness, where the judge runs only after the deterministic checks pass (`eval/module3/test_rubric_suite.py`, lines 101–106).
 - MR-CAP-001 stays the historical first-run baseline but cannot be an acceptance run, because it predates the review stage.
-- Using the rubric needs a judge and recorded scores. Until then, AC-07 is not implemented, and the baseline quality score is NOT MEASURED (workflow spec §5.1).
+- Using the rubric needs a judge and recorded scores.
+  - **AC-07's scoring is implemented and has been applied:** `eval/capstone/score_run_rubric.py` scores only after the deterministic gate passes, and MR-CAP-006 and CAP-HO-01 have one recorded model judgment each (see Status).
+  - **Whether runs meet the threshold is not settled.** Both judgments passed, but both evidence audits are pending repository-owner confirmation, and the MR-CAP-006 audit proposes Q4 = 2, below the floor.
+  - **The first-run baseline still has no rubric score** (NOT MEASURED, workflow spec §5.1). MR-CAP-001 cannot be an acceptance run, and the scorer refuses non-acceptance runs.
 
 ## Evidence
 
@@ -55,7 +69,7 @@ There is no total threshold. The examples in §4.4 come from preserved evidence 
 
 ## Open risks
 
-- **Uncalibrated:** the floor of 3 and the level descriptions have never been applied to a run, so their strictness is unknown.
-- **No judge yet:** a model judge adds cost and variance. The CI rubric step scores only Module 3 evidence and currently never scores (`docs/ci-step-design.md`, line 46; Step 14).
+- **Uncalibrated:** the floor of 3 and the level descriptions have been applied only by two single model judgments (MR-CAP-006, CAP-HO-01). Neither is confirmed by the owner, so their strictness is still unknown. The one human-review proposal so far (MR-CAP-006, Q4 = 2) disagrees with the model on one dimension.
+- **Model judge cost and variance:** the judge (`claude`, budget $0.25) cost $0.0967 and $0.0791 per judgment, using the same model as the agents it judged (`claude-sonnet-5-5`). Each run was judged once, so score variance is unmeasured. The CI rubric step scores only Module 3 evidence and currently never scores (`docs/ci-step-design.md`, line 46; Step 14).
 - **Thin examples:** there is no evidence-backed example of a REJECT or of a High finding for Q4 (workflow spec §4.4).
-- **Small sample:** two compliant five-role runs (MR-CAP-005 and MR-CAP-006) cannot show score variance.
+- **Small sample:** there are three compliant five-role runs (MR-CAP-005, MR-CAP-006 and the holdout CAP-HO-01), of which two have been rubric-scored, once each. That cannot show score variance.
