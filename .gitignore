@@ -240,3 +240,8 @@ tracker-api/storage/facebook-state.json
 # silently drop MarketRadar TypeScript source. Re-include those paths.
 !tracker-api/src/lib/
 !tracker-client/src/lib/
+
+# Google OAuth client secret and token for the Gmail setup (CLAUDE.md, "Gmail
+# API Setup"); never commit them, and keep them out of rollback baselines.
+/credentials.json
+/token.json

@@ -65,6 +65,8 @@ import itertools
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -317,6 +319,315 @@ def changed_files(before: dict[str, str], after: dict[str, str]) -> list[str]:
     return sorted(path for path in set(before) | set(after) if before.get(path) != after.get(path))
 
 
+# --- rollback on terminal escalation -------------------------------------------
+#
+# Before the first Implementer session, cmd_run() copies every tracked and
+# untracked, non-ignored entry into a private store outside the repository and
+# outside the run directory (so it is never part of preserved evidence). When a
+# run then ends `escalated` or `failed`, _finish() restores only the paths this
+# run's sessions changed, as measured by run_role(), and only if each path still
+# holds the content the session left (otherwise it is a conflict and is left
+# alone). Retries (Reviewer REJECT, Tester FAIL) and completed runs are never
+# rolled back. No git command writes anything: the repository's .git is not
+# touched, and git-ignored or outside-repository paths are out of scope.
+
+ROLLBACK_STATUSES = {"escalated", "failed"}
+
+
+def rollback_store(run_id: str) -> Path:
+    """Private per-run store: <runs root>/.rollback/<run id>, a sibling of the run directories."""
+    return _runs_root() / ".rollback" / run_id
+
+
+def _inside(root: Path, path: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _private_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(path, 0o700)
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    _private_dir(path.parent)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(data)
+    os.chmod(path, 0o600)
+
+
+def _read_nofollow(path: Path) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as handle:
+        return handle.read()
+
+
+def _snapshot_hash(path: Path) -> str | None:
+    """The hash snapshot() would record for this path (symlinks to files are followed)."""
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def capture_baseline(root: Path, store: Path) -> dict[str, dict]:
+    """Copy every tracked and untracked, non-ignored entry into the private store.
+
+    Regular files are stored by SHA-256 with their permission bits; symlinks are
+    recorded by target and never followed. Other entry types are not captured.
+    Returns the index {path: entry}, also written to <store>/index.json.
+    """
+    root = root.resolve()
+    if _inside(root, store.resolve()):
+        raise RuntimeError(f"rollback store {store} is inside the repository")
+    _private_dir(store.parent)
+    _private_dir(store)
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard"],
+        check=True, capture_output=True,
+    ).stdout.decode("utf-8").split("\0")
+    index: dict[str, dict] = {}
+    for relative in filter(None, listing):
+        path = root / relative
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            index[relative] = {"kind": "symlink", "target": os.readlink(path)}
+        elif stat.S_ISREG(info.st_mode):
+            data = _read_nofollow(path)
+            digest = hashlib.sha256(data).hexdigest()
+            blob = store / "blobs" / digest
+            if not blob.exists():
+                _write_private(blob, data)
+            index[relative] = {"kind": "file", "sha256": digest, "mode": stat.S_IMODE(info.st_mode)}
+    _write_private(store / "index.json", json.dumps(index, sort_keys=True).encode("utf-8"))
+    return index
+
+
+def unsafe_path(root: Path, relative: str) -> str | None:
+    """Why `relative` must not be written under `root`, or None when it is safe.
+
+    Rejects absolute paths, `..`, anything in .git, and any existing directory on
+    the way that is a symlink (a write there could land elsewhere, even outside
+    the repository).
+    """
+    rel = Path(relative)
+    if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+        return "unsafe path"
+    if rel.parts[0] == ".git":
+        return "path inside .git"
+    current = root
+    for part in rel.parts[:-1]:
+        current = current / part
+        if os.path.islink(current):
+            return f"symlinked directory on the path: {current.relative_to(root)}"
+        if not os.path.lexists(current):
+            break
+        if not os.path.isdir(current):
+            return f"not a directory on the path: {current.relative_to(root)}"
+    return None
+
+
+def _make_parents(root: Path, relative: str) -> None:
+    current = root
+    for part in Path(relative).parts[:-1]:
+        current = current / part
+        if not os.path.lexists(current):
+            os.mkdir(current)
+
+
+def _prune_new_dirs(root: Path, relative: str, baseline_dirs: set[str]) -> None:
+    """Remove now-empty parent directories that held no baseline entry."""
+    parent = Path(relative).parent
+    while parent.parts:
+        path = root / parent
+        if str(parent) in baseline_dirs or os.path.islink(path) or not path.is_dir() or any(path.iterdir()):
+            return
+        os.rmdir(path)
+        parent = parent.parent
+
+
+def _entry_matches(path: Path, entry: dict | None, store: Path) -> bool:
+    if entry is None:
+        return not os.path.lexists(path)
+    if entry["kind"] == "symlink":
+        return os.path.islink(path) and os.readlink(path) == entry["target"]
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == entry["mode"]
+            and hashlib.sha256(_read_nofollow(path)).hexdigest() == entry["sha256"])
+
+
+def rollback_run(run_dir: Path, state: dict, status: str, reason: str) -> dict:
+    """Restore the paths this run changed to the baseline; return the summary.
+
+    Paths come from the `files_after` of this run's executions; the last session
+    to change a path decides the expected post-session hash. Before anything is
+    restored or deleted, the post-run copy is saved in <store>/after/.
+    """
+    context = state["_rollback"]
+    root: Path = REPO_ROOT
+    store: Path = context["store"]
+    index: dict[str, dict] = context["index"]
+    expected: dict[str, str | None] = {}
+    for execution in state["executions"][context["offset"]:]:
+        expected.update(execution.get("files_after") or {})
+    baseline_dirs = {str(parent) for path in index for parent in Path(path).parents if parent.parts}
+    paths = []
+    for relative in sorted(expected):
+        path = root / relative
+        entry = index.get(relative)
+        record = {"path": relative,
+                  "baseline": entry["kind"] if entry else "absent",
+                  "baseline_sha256": (entry or {}).get("sha256"),
+                  "post_session_sha256": expected[relative],
+                  "current_sha256": None, "post_run_copy": None, "action": None, "detail": None}
+        paths.append(record)
+        problem = unsafe_path(root, relative)
+        if problem:
+            record.update(action="error", detail=problem)
+            continue
+        try:
+            current = _snapshot_hash(path)
+            record["current_sha256"] = current
+            if current != expected[relative]:
+                record.update(action="conflict",
+                              detail="changed since the session that last modified it; left unchanged")
+                continue
+            existed = os.path.lexists(path)
+            if existed:
+                info = os.lstat(path)
+                if stat.S_ISREG(info.st_mode):
+                    _write_private(store / "after" / relative, _read_nofollow(path))
+                    record["post_run_copy"] = f"after/{relative}"
+                elif stat.S_ISLNK(info.st_mode):
+                    record["post_run_copy"] = f"symlink -> {os.readlink(path)}"
+                else:
+                    record.update(action="error", detail="not a regular file or symlink; left unchanged")
+                    continue
+            if entry is None:
+                if existed:
+                    os.unlink(path)
+                    _prune_new_dirs(root, relative, baseline_dirs)
+                record["action"] = "deleted"
+            elif entry["kind"] == "symlink":
+                if existed:
+                    os.unlink(path)
+                _make_parents(root, relative)
+                os.symlink(entry["target"], path)
+                record["action"] = "restored" if existed else "recreated"
+            else:
+                data = (store / "blobs" / entry["sha256"]).read_bytes()
+                if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+                    raise RuntimeError("baseline copy does not match its recorded hash")
+                if existed and os.path.islink(path):
+                    os.unlink(path)  # never write through a symlink
+                _make_parents(root, relative)
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, entry["mode"])
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                    os.fchmod(handle.fileno(), entry["mode"])
+                record["action"] = "restored" if existed else "recreated"
+        except (OSError, RuntimeError) as error:
+            record.update(action="error", detail=f"{type(error).__name__}: {error}")
+    done = [p for p in paths if p["action"] in ("restored", "recreated", "deleted")]
+    problems = [p for p in paths if p["action"] in ("conflict", "error")]
+    verified = all(_entry_matches(root / p["path"], index.get(p["path"]), store) for p in done)
+    if not problems and verified:
+        outcome = "complete"
+    elif done:
+        outcome = "partial"
+    else:
+        outcome = "failed"
+    return {"status": status, "reason": reason, "outcome": outcome, "verified": verified,
+            "paths": paths, "store": str(store)}
+
+
+_RUN_ID = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def unsafe_store_path(store: Path, run_id: str) -> str | None:
+    """Why `store` must not be deleted as this run's rollback store, or None.
+
+    Only the exact `<runs root>/.rollback/<run_id>` qualifies: a real directory,
+    reached without symlinks, outside the repository.
+    """
+    if not _RUN_ID.fullmatch(run_id) or run_id in (".", ".."):
+        return "invalid run id"
+    container = _runs_root() / ".rollback"
+    expected = container / run_id
+    if Path(os.path.abspath(store)) != expected:
+        return "not this run's rollback store path"
+    if os.path.islink(container) or os.path.islink(expected):
+        return "symlink on the rollback store path"
+    if _inside(REPO_ROOT.resolve(), expected.resolve()):
+        return "rollback store path is inside the repository"
+    if os.path.lexists(expected) and not os.path.isdir(expected):
+        return "rollback store path is not a directory"
+    return None
+
+
+def remove_rollback_store(state: dict, store: Path, reason: str) -> dict:
+    """Delete this run's rollback store if its path is safe; never raises.
+
+    Returns a record of the outcome only (no paths inside the store, no hashes,
+    no contents).
+    """
+    record = {"removal_reason": reason, "removed": False, "removed_at": None, "removal_error": None}
+    problem = unsafe_store_path(store, state.get("run_id", ""))
+    if problem:
+        record["removal_error"] = f"refused: {problem}"
+        return record
+    try:
+        if os.path.lexists(store):
+            shutil.rmtree(store)
+        record.update(removed=True, removed_at=_now())
+    except Exception as error:  # the terminal status must still be recorded
+        record["removal_error"] = f"{type(error).__name__}: {error}"
+    return record
+
+
+def _apply_store_retention(state: dict, status: str) -> None:
+    """Remove the rollback store when it holds no recovery data; otherwise retain it.
+
+    Removed: after a completed run, and after an escalated or failed run that
+    changed no files (no rollback). Retained, never deleted automatically:
+    after any rollback, whatever its outcome.
+    """
+    context = state.get("_rollback")
+    if not context:
+        return
+    baseline = state.setdefault("rollback_baseline", {"store": str(context["store"])})
+    if status == "complete":
+        baseline.update(remove_rollback_store(state, context["store"], "run complete"))
+    elif status in ROLLBACK_STATUSES and "rollback" not in state:
+        baseline.update(remove_rollback_store(state, context["store"], "no files changed; no rollback"))
+    elif status in ROLLBACK_STATUSES:
+        baseline.update(retained=True, retention_reason="recovery data for the rollback; remove manually")
+
+
+def _rollback_on_finish(run_dir: Path, state: dict, status: str, reason: str) -> None:
+    """Run the rollback for a terminal escalated/failed run; never raises."""
+    context = state.get("_rollback")
+    if status not in ROLLBACK_STATUSES or not context:
+        return
+    if not any(e.get("files_after") for e in state["executions"][context["offset"]:]):
+        return
+    try:
+        summary = rollback_run(run_dir, state, status, reason)
+    except Exception as error:  # the terminal status must still be recorded
+        summary = {"status": status, "reason": reason, "outcome": "failed", "verified": False,
+                   "paths": [], "store": str(context.get("store")),
+                   "error": f"{type(error).__name__}: {error}"}
+    state["rollback"] = summary
+    _event(run_dir, "rollback", **summary)
+
+
 # --- child sessions ----------------------------------------------------------
 
 def child_environment(role: str, run_dir: Path) -> dict[str, str]:
@@ -472,7 +783,8 @@ def run_role(run_dir: Path, state: dict, role: str, label: str, prompt: str) -> 
             ).returncode
         except subprocess.TimeoutExpired:
             exit_code = "timeout"
-    modified = changed_files(before, snapshot(REPO_ROOT))
+    after = snapshot(REPO_ROOT)
+    modified = changed_files(before, after)
     try:
         parsed = _parse_transcript(transcript)
         parse_error = None
@@ -507,6 +819,9 @@ def run_role(run_dir: Path, state: dict, role: str, label: str, prompt: str) -> 
     _event(run_dir, "role_finished", role=role, label=label, exit_code=exit_code,
            status=execution["status"], files_changed=modified)
     execution["final_response"] = parsed.get("final_response") or ""
+    # In memory only (not written to run.json): the content each changed path was
+    # left with, so a terminal rollback can detect later edits (conflicts).
+    execution["files_after"] = {path: after.get(path) for path in modified}
     return execution
 
 
@@ -549,15 +864,19 @@ def load_state(run_dir: Path) -> dict:
 
 def save_state(run_dir: Path, state: dict) -> None:
     state["updated_at"] = _now()
-    clean = {**state, "executions": [
-        {k: v for k, v in e.items() if k != "final_response"} for e in state["executions"]
-    ]}
+    clean = {k: v for k, v in state.items() if k != "_rollback"}  # in-memory rollback context
+    clean["executions"] = [
+        {k: v for k, v in e.items() if k not in ("final_response", "files_after")}
+        for e in state["executions"]
+    ]
     _write_json(run_dir / "run.json", clean)
 
 
 def _finish(run_dir: Path, state: dict, status: str, reason: str) -> int:
     state["status"] = status
     state["status_reason"] = reason
+    _rollback_on_finish(run_dir, state, status, reason)
+    _apply_store_retention(state, status)
     state["mcp_actions"] = collect_mcp_actions(run_dir)
     save_state(run_dir, state)
     _event(run_dir, f"run_{status}", reason=reason)
@@ -683,6 +1002,20 @@ def cmd_run(args) -> int:
     approved = state["approval"]["approved_files"]
     state["status"] = "running"
     state.setdefault("limits", run_limits(state))["max_attempts"] = args.max_attempts
+    save_state(run_dir, state)
+
+    # Content baseline for rollback on a terminal escalation or failure, taken
+    # after approval and before the first Implementer session. Fails closed.
+    store = rollback_store(state["run_id"])
+    try:
+        index = capture_baseline(REPO_ROOT, store)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+        # Nothing has changed yet, so a partial store holds no recovery data.
+        state["rollback_baseline"] = {"store": str(store), "capture_failed": True,
+                                      **remove_rollback_store(state, store, "baseline capture failed")}
+        return _finish(run_dir, state, "escalated", f"rollback baseline could not be captured: {error}")
+    state["_rollback"] = {"store": store, "index": index, "offset": len(state["executions"])}
+    state["rollback_baseline"] = {"store": str(store), "entries": len(index), "captured_at": _now()}
     save_state(run_dir, state)
 
     review = bool(state.get("review_required", False))

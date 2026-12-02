@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -57,6 +58,14 @@ response = scenario[role][min(index, len(scenario[role]) - 1)]
 for path, content in response.get("write", {}).items():
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(content)
+for path in response.get("delete", []):
+    Path(path).unlink()
+for path, target in response.get("symlink", {}).items():
+    link = Path(path)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    link.symlink_to(target)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": f"fake-{role}-{index}",
                   "model": "fake", "tools": []}))
 containment_log = os.environ.get("CONTAINMENT_AUDIT_LOG")
@@ -1263,3 +1272,430 @@ def test_contained_shell_rejects_anything_but_the_npm_shell_form(args):
     run = subprocess.run([sys.executable, "-I", str(CONTAINED_SHELL), *args], capture_output=True,
                          text=True, env={"PATH": os.environ["PATH"]}, timeout=60)
     assert run.returncode == 126
+
+
+# --- rollback on terminal escalation or failure ---------------------------------------
+
+def _rollback_events(harness, run_dir):
+    return [e for e in harness.events(run_dir) if e["event"] == "rollback"]
+
+
+def _run(harness, *plan_args):
+    run_dir = harness.plan(*plan_args)
+    assert _approve(harness, run_dir) == 0
+    return run_dir, harness.orchestrate.main(["run", "--run-dir", str(run_dir)])
+
+
+def _actions(summary):
+    return {p["path"]: p["action"] for p in summary["paths"]}
+
+
+def test_rollback_restores_modified_file_bytes_and_mode_on_scope_escalation(harness):
+    original = harness.repo() / "pkg" / "feature.ts"
+    original.chmod(0o750)
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "changed\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    assert original.read_text() == "export const x = 1\n"
+    assert stat_mode(original) == 0o750
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "outside the approved list" in state["status_reason"]
+    summary = state["rollback"]
+    assert summary["outcome"] == "complete" and summary["verified"] is True
+    assert summary["status"] == "escalated" and summary["reason"] == state["status_reason"]
+    assert _actions(summary) == {"pkg/feature.ts": "restored"}
+    events = _rollback_events(harness, run_dir)
+    assert len(events) == 1 and events[0]["paths"] == summary["paths"]
+    # The rollback event precedes the terminal status event.
+    names = [e["event"] for e in harness.events(run_dir)]
+    assert names.index("rollback") < names.index("run_escalated")
+    # The post-run version is kept, privately, outside the repository and the run directory.
+    store = Path(summary["store"])
+    assert (store / "after" / "pkg" / "feature.ts").read_text() == "changed\n"
+    assert not str(store).startswith(str(harness.repo())) and not str(store).startswith(str(run_dir))
+    assert stat_mode(store) == 0o700
+    # run.json carries no baseline index or post-session hashes.
+    raw = (run_dir / "run.json").read_text()
+    assert '"_rollback"' not in raw and '"files_after"' not in raw and '"index"' not in raw
+    assert state["rollback_baseline"]["entries"] >= 2
+
+
+def stat_mode(path):
+    return path.stat().st_mode & 0o7777
+
+
+def test_rollback_removes_new_files_and_new_directories_after_the_attempt_limit(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT], tester=[_tester("FAIL")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    assert not (harness.repo() / "pkg" / "feature.test.ts").exists()
+    assert (harness.repo() / "pkg").is_dir()  # held baseline files; kept
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "tests still failing" in state["status_reason"]
+    assert _actions(state["rollback"]) == {"pkg/feature.test.ts": "deleted"}
+    assert state["rollback"]["outcome"] == "complete"
+
+
+def test_rollback_prunes_only_directories_the_run_created(harness):
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/new/deep/x.ts": "x\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    assert not (harness.repo() / "pkg" / "new").exists()
+    assert (harness.repo() / "pkg" / "feature.ts").exists()
+    assert _actions(harness.state(run_dir)["rollback"]) == {"pkg/new/deep/x.ts": "deleted"}
+
+
+def test_rollback_recreates_a_file_the_run_deleted(harness):
+    existing = harness.repo() / "pkg" / "feature.test.ts"
+    existing.write_text("old test\n")
+    existing.chmod(0o640)
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "removed", "delete": ["pkg/feature.test.ts"]}],
+                     tester=[_tester("FAIL")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    assert existing.read_text() == "old test\n" and stat_mode(existing) == 0o640
+    summary = harness.state(run_dir)["rollback"]
+    assert _actions(summary) == {"pkg/feature.test.ts": "recreated"}
+    entry = summary["paths"][0]
+    assert entry["baseline"] == "file" and entry["post_session_sha256"] is None
+    assert entry["post_run_copy"] is None
+
+
+def test_rollback_leaves_unrelated_user_changes_alone(harness):
+    repo = harness.repo()
+    (repo / "notes.txt").write_text("my local notes\n")
+    (repo / "pkg" / "other.ts").write_text("user edit\n")
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "changed\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    assert (repo / "notes.txt").read_text() == "my local notes\n"
+    assert (repo / "pkg" / "other.ts").read_text() == "user edit\n"
+    assert set(_actions(harness.state(run_dir)["rollback"])) == {"pkg/feature.ts"}
+
+
+def test_rollback_on_failed_session_and_on_budget_stop(harness):
+    for subtype, status in (("error_during_execution", "failed"), ("error_max_budget_usd", "escalated")):
+        harness.scenario(planner=[{"text": PLAN}],
+                         implementer=[{**IMPLEMENT, "subtype": subtype}], tester=[_tester("PASS")])
+        run_dir, code = _run(harness)
+        assert code == 1
+        state = harness.state(run_dir)
+        assert state["status"] == status
+        assert _actions(state["rollback"]) == {"pkg/feature.test.ts": "deleted"}
+        assert not (harness.repo() / "pkg" / "feature.test.ts").exists()
+        shutil.rmtree(run_dir.parent)  # runs root, incl. .rollback: harness.plan() takes its only entry
+
+
+def test_retry_keeps_the_implementers_changes_and_success_is_not_rolled_back(harness):
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[IMPLEMENT, {"text": "### Changes Made\nkept the test"}],
+                     tester=[_tester("FAIL"), _tester("PASS")], **PM_DONE)
+    run_dir, code = _run(harness)
+    assert code == 0
+    state = harness.state(run_dir)
+    assert state["status"] == "complete"
+    # Attempt 2 started from attempt 1's working tree, and the result stays.
+    assert (harness.repo() / "pkg" / "feature.test.ts").read_text() == "test\n"
+    assert "rollback" not in state and not _rollback_events(harness, run_dir)
+    assert [e["event"] for e in harness.events(run_dir)].count("routed_to_implementer") == 1
+
+
+def test_review_reject_retry_is_not_rolled_back(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT],
+                     tester=[_tester("PASS")],
+                     **{REVIEWER_AGENT: [_review("REJECT", "High"), _review("APPROVE")]}, **PM_DONE)
+    run_dir, code = _run(harness, "--review")
+    assert code == 0
+    assert (harness.repo() / "pkg" / "feature.test.ts").exists()
+    assert not _rollback_events(harness, run_dir)
+
+
+def test_escalation_without_file_changes_records_no_rollback(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[{"text": "no changes"}],
+                     tester=[_tester("FAIL")])
+    run_dir, code = _run(harness)
+    assert code == 1 and harness.state(run_dir)["status"] == "escalated"
+    assert "rollback" not in harness.state(run_dir) and not _rollback_events(harness, run_dir)
+
+
+def test_rollback_never_writes_through_a_symlink(harness, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("outside content\n")
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "linked", "symlink": {"pkg/feature.ts": str(outside)}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    target = harness.repo() / "pkg" / "feature.ts"
+    assert not target.is_symlink() and target.read_text() == "export const x = 1\n"
+    assert outside.read_text() == "outside content\n"
+    entry = harness.state(run_dir)["rollback"]["paths"][0]
+    assert entry["action"] == "restored" and entry["post_run_copy"] == f"symlink -> {outside}"
+
+
+def test_unsafe_paths_are_rejected(harness, tmp_path):
+    repo = harness.repo()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (repo / "pkg" / "linkdir").symlink_to(elsewhere, target_is_directory=True)
+    unsafe = harness.orchestrate.unsafe_path
+    assert unsafe(repo, "pkg/linkdir/x.ts").startswith("symlinked directory")
+    assert unsafe(repo, "../x.ts") == "unsafe path"
+    assert unsafe(repo, "/etc/passwd") == "unsafe path"
+    assert unsafe(repo, ".git/config") == "path inside .git"
+    assert unsafe(repo, "pkg/feature.ts/x") .startswith("not a directory")
+    assert unsafe(repo, "pkg/new/dir/x.ts") is None
+
+
+def _rollback_state(harness, tmp_path, expected):
+    module = harness.orchestrate
+    store = tmp_path / "store"
+    index = module.capture_baseline(harness.repo(), store)
+    return {"_rollback": {"store": store, "index": index, "offset": 0},
+            "executions": [{"role": "implementer", "files_after": expected}]}
+
+
+def test_rollback_skips_paths_edited_after_the_session(harness, tmp_path):
+    module = harness.orchestrate
+    repo = harness.repo()
+    (repo / "pkg" / "second.ts").write_text("second\n")
+    state = _rollback_state(harness, tmp_path, {})
+    # The session left these contents ...
+    (repo / "pkg" / "feature.ts").write_text("session\n")
+    (repo / "pkg" / "second.ts").write_text("session two\n")
+    state["executions"][0]["files_after"] = {
+        "pkg/feature.ts": module._snapshot_hash(repo / "pkg" / "feature.ts"),
+        "pkg/second.ts": module._snapshot_hash(repo / "pkg" / "second.ts")}
+    # ... then someone edited one of them again before the rollback.
+    (repo / "pkg" / "feature.ts").write_text("human edit\n")
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    summary = module.rollback_run(run_dir, state, "escalated", "test")
+    assert _actions(summary) == {"pkg/feature.ts": "conflict", "pkg/second.ts": "restored"}
+    assert (repo / "pkg" / "feature.ts").read_text() == "human edit\n"
+    assert (repo / "pkg" / "second.ts").read_text() == "second\n"
+    assert summary["outcome"] == "partial"
+
+
+def test_rollback_failure_keeps_the_terminal_status(harness, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(harness.orchestrate, "rollback_run", broken)
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "changed\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "outside the approved list" in state["status_reason"]
+    assert state["rollback"]["outcome"] == "failed" and "disk full" in state["rollback"]["error"]
+    assert _rollback_events(harness, run_dir)[0]["outcome"] == "failed"
+    assert harness.events(run_dir)[-1]["event"] == "run_escalated"
+
+
+def test_baseline_store_inside_the_repository_fails_closed(harness, monkeypatch):
+    with pytest.raises(RuntimeError, match="inside the repository"):
+        harness.orchestrate.capture_baseline(harness.repo(), harness.repo() / ".store")
+    monkeypatch.setattr(harness.orchestrate, "rollback_store", lambda run_id: harness.repo() / ".store")
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT], tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "rollback baseline" in state["status_reason"]
+    assert "implementer" not in [c["role"] for c in harness.calls()]
+    assert not (harness.repo() / ".store").exists()
+
+
+def test_rollback_restores_permissions_in_place_and_on_recreate(harness, tmp_path):
+    """Regression: the mode must be set with fchmod while the descriptor is open.
+
+    In-place: the session changes both bytes and mode, so only fchmod can restore
+    the mode. Recreate: 0o664 is narrowed to 0o644 by a 022 umask unless fchmod
+    sets it. Either a missing fchmod or one on a closed descriptor fails this test.
+    """
+    module = harness.orchestrate
+    repo = harness.repo()
+    in_place = repo / "pkg" / "feature.ts"
+    in_place.chmod(0o750)
+    recreated = repo / "pkg" / "shared.ts"
+    recreated.write_text("shared\n")
+    recreated.chmod(0o664)
+    state = _rollback_state(harness, tmp_path, {})
+    in_place.write_text("session\n")
+    in_place.chmod(0o600)
+    recreated.unlink()
+    state["executions"][0]["files_after"] = {
+        "pkg/feature.ts": module._snapshot_hash(in_place), "pkg/shared.ts": None}
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    old_umask = os.umask(0o022)
+    try:
+        summary = module.rollback_run(run_dir, state, "escalated", "test")
+    finally:
+        os.umask(old_umask)
+    assert _actions(summary) == {"pkg/feature.ts": "restored", "pkg/shared.ts": "recreated"}
+    assert summary["outcome"] == "complete" and summary["verified"] is True
+    assert in_place.read_text() == "export const x = 1\n" and stat_mode(in_place) == 0o750
+    assert recreated.read_text() == "shared\n" and stat_mode(recreated) == 0o664
+
+
+# --- rollback-store retention -----------------------------------------------------------
+
+def _store_of(harness, run_dir):
+    return Path(harness.state(run_dir)["rollback_baseline"]["store"])
+
+
+def test_store_is_removed_after_a_completed_run(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT], tester=[_tester("PASS")], **PM_DONE)
+    run_dir, code = _run(harness)
+    assert code == 0
+    baseline = harness.state(run_dir)["rollback_baseline"]
+    assert harness.state(run_dir)["status"] == "complete"
+    assert baseline["removed"] is True and baseline["removal_reason"] == "run complete"
+    assert baseline["removal_error"] is None and not _store_of(harness, run_dir).exists()
+    assert (harness.repo() / "pkg" / "feature.test.ts").exists()  # the run's work is untouched
+
+
+def test_store_is_retained_after_a_rollback(harness):
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "changed\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    baseline = harness.state(run_dir)["rollback_baseline"]
+    assert baseline.get("retained") is True and "removed" not in baseline
+    store = _store_of(harness, run_dir)
+    assert (store / "after" / "pkg" / "feature.ts").read_text() == "changed\n"
+    assert (store / "index.json").exists()
+
+
+def test_store_is_retained_when_the_rollback_itself_fails(harness, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(harness.orchestrate, "rollback_run", broken)
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "changed\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    state = harness.state(run_dir)
+    assert state["rollback"]["outcome"] == "failed"
+    assert state["rollback_baseline"].get("retained") is True
+    assert (_store_of(harness, run_dir) / "index.json").exists()
+
+
+def test_store_is_removed_after_an_escalation_without_file_changes(harness):
+    harness.scenario(planner=[{"text": PLAN}], implementer=[{"text": "no changes"}],
+                     tester=[_tester("FAIL")])
+    run_dir, code = _run(harness)
+    assert code == 1
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "rollback" not in state
+    assert state["rollback_baseline"]["removed"] is True
+    assert state["rollback_baseline"]["removal_reason"] == "no files changed; no rollback"
+    assert not _store_of(harness, run_dir).exists()
+
+
+def test_partial_baseline_capture_is_removed_and_the_run_escalates(harness, monkeypatch):
+    module = harness.orchestrate
+    real_write = module._write_private
+    calls = {"n": 0}
+
+    def failing_write(path, data):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("no space left on device")
+        return real_write(path, data)
+
+    monkeypatch.setattr(module, "_write_private", failing_write)
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT], tester=[_tester("PASS")])
+    run_dir, code = _run(harness)
+    assert code == 1 and calls["n"] == 2
+    state = harness.state(run_dir)
+    assert state["status"] == "escalated" and "rollback baseline could not be captured" in state["status_reason"]
+    baseline = state["rollback_baseline"]
+    assert baseline["capture_failed"] is True and baseline["removed"] is True
+    assert not Path(baseline["store"]).exists()
+    assert "implementer" not in [c["role"] for c in harness.calls()]
+
+
+def test_cleanup_failure_keeps_the_terminal_status(harness, monkeypatch):
+    def broken_rmtree(path, *args, **kwargs):
+        raise PermissionError("read-only file system")
+    monkeypatch.setattr(harness.orchestrate.shutil, "rmtree", broken_rmtree)
+    harness.scenario(planner=[{"text": PLAN}], implementer=[IMPLEMENT], tester=[_tester("PASS")], **PM_DONE)
+    run_dir, code = _run(harness)
+    assert code == 0
+    state = harness.state(run_dir)
+    assert state["status"] == "complete" and state["status_reason"] == "tester PASS"
+    assert state["rollback_baseline"]["removed"] is False
+    assert "read-only file system" in state["rollback_baseline"]["removal_error"]
+
+
+def test_store_removal_refuses_unsafe_paths(harness, tmp_path):
+    module = harness.orchestrate
+    runs = Path(os.environ["ORCHESTRATION_RUNS_DIR"])
+    state = {"run_id": "T-1-x"}
+    expected = runs / ".rollback" / "T-1-x"
+
+    def refused(store, run_state=state):
+        record = module.remove_rollback_store(run_state, store, "test")
+        return record["removed"] is False and record["removal_error"].startswith("refused")
+
+    # A path other than this run's store, including the repository itself.
+    assert refused(harness.repo())
+    assert refused(runs / ".rollback" / "other-run")
+    assert harness.repo().exists() and (harness.repo() / "pkg" / "feature.ts").exists()
+    # Invalid run ids.
+    assert refused(runs / ".rollback" / "..", {"run_id": ".."})
+    assert refused(runs / "x", {"run_id": "../x"})
+    # The store itself is a symlink: refused, and its target survives.
+    target = tmp_path / "target"
+    (target / "keep").mkdir(parents=True)
+    expected.parent.mkdir(parents=True, exist_ok=True)
+    expected.symlink_to(target, target_is_directory=True)
+    assert refused(expected)
+    assert (target / "keep").is_dir()
+    expected.unlink()
+    # The .rollback container is a symlink: refused.
+    shutil.rmtree(runs / ".rollback")
+    (runs / ".rollback").symlink_to(target, target_is_directory=True)
+    (target / "T-1-x").mkdir()
+    assert refused(expected)
+    assert (target / "T-1-x").is_dir()
+    (runs / ".rollback").unlink()
+    # A regular file where the store should be: refused.
+    expected.parent.mkdir(parents=True)
+    expected.write_text("not a store\n")
+    assert refused(expected) and expected.read_text() == "not a store\n"
+    expected.unlink()
+    # The exact store directory is removed.
+    (expected / "blobs").mkdir(parents=True)
+    record = module.remove_rollback_store(state, expected, "test")
+    assert record["removed"] is True and record["removal_error"] is None and not expected.exists()
+
+
+def test_store_inside_the_repository_is_never_removed(harness, monkeypatch):
+    monkeypatch.setenv("ORCHESTRATION_RUNS_DIR", str(harness.repo() / "runs"))
+    store = harness.repo() / "runs" / ".rollback" / "T-1-x"
+    store.mkdir(parents=True)
+    record = harness.orchestrate.remove_rollback_store({"run_id": "T-1-x"}, store, "test")
+    assert record["removed"] is False and "inside the repository" in record["removal_error"]
+    assert store.is_dir()
+
+
+def test_retention_records_contain_no_store_contents(harness):
+    harness.scenario(planner=[{"text": PLAN}],
+                     implementer=[{"text": "done", "write": {"pkg/feature.ts": "SECRET-LIKE-CONTENT\n"}}],
+                     tester=[_tester("PASS")])
+    run_dir, _ = _run(harness)
+    assert "SECRET-LIKE-CONTENT" not in (run_dir / "run.json").read_text()
+    assert "SECRET-LIKE-CONTENT" not in (run_dir / "events.jsonl").read_text()
+    assert "SECRET-LIKE-CONTENT" in (_store_of(harness, run_dir) / "after" / "pkg" / "feature.ts").read_text()
