@@ -1,0 +1,29 @@
+{"timestamp": "2026-12-03T03:12:07.101894+00:00", "event": "run_created", "task_id": "C7-DRILL-01"}
+{"timestamp": "2026-12-03T03:12:07.208981+00:00", "event": "role_started", "role": "planner", "label": "01-planner", "agent_role_env": "planner", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:12:25.929291+00:00", "event": "role_finished", "role": "planner", "label": "01-planner", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:12:25.933499+00:00", "event": "run_awaiting_approval", "reason": "human approval required: python3 scripts/orchestrate.py approve --run-dir /root/.marketradar/orchestration-runs/C7-DRILL-01-20261203T031207Z --approved-by <name>"}
+{"timestamp": "2026-12-03T03:15:21.775701+00:00", "event": "plan_approved", "approved_by": "Hector", "plan_sha256": "58df5410bdf90121cc8a6fb57c33bb3de1045f8934333a8400c3a46acfebfaac", "review_required": true}
+{"timestamp": "2026-12-03T03:15:31.200422+00:00", "event": "role_started", "role": "implementer", "label": "02-implementer-1", "agent_role_env": "implementer", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:15:51.081157+00:00", "event": "role_finished", "role": "implementer", "label": "02-implementer-1", "exit_code": 0, "status": "success", "files_changed": ["tracker-api/tests/store/searches.test.ts"]}
+{"timestamp": "2026-12-03T03:15:51.165978+00:00", "event": "role_started", "role": "reviewer", "label": "03-reviewer-1", "agent_role_env": "reviewer", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:16:05.816049+00:00", "event": "role_finished", "role": "reviewer", "label": "03-reviewer-1", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:16:05.817138+00:00", "event": "review_result", "attempt": 1, "verdict": "APPROVE", "explicit_verdict": "APPROVE", "high_findings": 0, "reasons": []}
+{"timestamp": "2026-12-03T03:16:05.902737+00:00", "event": "role_started", "role": "tester", "label": "04-tester-1", "agent_role_env": "tester", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:16:24.383889+00:00", "event": "role_finished", "role": "tester", "label": "04-tester-1", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:16:24.384444+00:00", "event": "test_result", "attempt": 1, "result": "FAIL"}
+{"timestamp": "2026-12-03T03:16:24.385666+00:00", "event": "tester_command_check", "attempt": 1, "unauthorized": [], "authorized_successes": 0, "parse_error": null}
+{"timestamp": "2026-12-03T03:16:24.386090+00:00", "event": "test_containment_check", "attempt": 1, "contained_runs": 1, "refused": [], "uids": [65534], "network_probe": ["blocked"], "credential_paths_readable": [], "execution_boundary": "dedicated-container"}
+{"timestamp": "2026-12-03T03:16:24.386252+00:00", "event": "routed_to_implementer", "attempt": 1}
+{"timestamp": "2026-12-03T03:16:24.468559+00:00", "event": "role_started", "role": "implementer", "label": "05-implementer-2", "agent_role_env": "implementer", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:16:34.778820+00:00", "event": "role_finished", "role": "implementer", "label": "05-implementer-2", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:16:34.862827+00:00", "event": "role_started", "role": "reviewer", "label": "06-reviewer-2", "agent_role_env": "reviewer", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:16:51.874698+00:00", "event": "role_finished", "role": "reviewer", "label": "06-reviewer-2", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:16:51.875799+00:00", "event": "review_result", "attempt": 2, "verdict": "APPROVE", "explicit_verdict": "APPROVE", "high_findings": 0, "reasons": []}
+{"timestamp": "2026-12-03T03:16:51.957054+00:00", "event": "role_started", "role": "tester", "label": "07-tester-2", "agent_role_env": "tester", "budget_usd": 0.6}
+{"timestamp": "2026-12-03T03:17:08.136060+00:00", "event": "role_finished", "role": "tester", "label": "07-tester-2", "exit_code": 0, "status": "success", "files_changed": []}
+{"timestamp": "2026-12-03T03:17:08.136511+00:00", "event": "test_result", "attempt": 2, "result": "FAIL"}
+{"timestamp": "2026-12-03T03:17:08.137742+00:00", "event": "tester_command_check", "attempt": 2, "unauthorized": [], "authorized_successes": 0, "parse_error": null}
+{"timestamp": "2026-12-03T03:17:08.138063+00:00", "event": "test_containment_check", "attempt": 2, "contained_runs": 1, "refused": [], "uids": [65534], "network_probe": ["blocked"], "credential_paths_readable": [], "execution_boundary": "dedicated-container"}
+{"timestamp": "2026-12-03T03:17:08.138187+00:00", "event": "routed_to_implementer", "attempt": 2}
+{"timestamp": "2026-12-03T03:17:08.144138+00:00", "event": "rollback", "status": "escalated", "reason": "tests still failing after 2 implementer attempts", "outcome": "complete", "verified": true, "paths": [{"path": "tracker-api/tests/store/searches.test.ts", "baseline": "file", "baseline_sha256": "a2d5d5cd36ffabbcb4131db500dc5444526839d0167606c6ad4dad2156746660", "post_session_sha256": "d85131a734a48b0663128560dcb33efeba4480b87d84c9cba7fc1b2610746645", "current_sha256": "d85131a734a48b0663128560dcb33efeba4480b87d84c9cba7fc1b2610746645", "post_run_copy": "after/tracker-api/tests/store/searches.test.ts", "action": "restored", "detail": null}], "store": "/root/.marketradar/orchestration-runs/.rollback/C7-DRILL-01-20261203T031207Z"}
+{"timestamp": "2026-12-03T03:17:08.148519+00:00", "event": "run_escalated", "reason": "tests still failing after 2 implementer attempts"}

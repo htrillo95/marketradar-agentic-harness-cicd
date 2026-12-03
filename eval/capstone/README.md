@@ -10,6 +10,10 @@ This directory holds the evaluator for runs produced by `scripts/orchestrate.py`
 - MR-CAP-006: five roles with `--review`, complete, **13/13**. This was the first run in the dedicated run container (`scripts/run-orchestration.sh`), with test containment and cost budgets (capstone E-6).
 - CAP-HO-01: five roles with `--review`, complete, **13/13**. This was the first run of a frozen holdout task (normal case). CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen and have not been run (`eval/fixtures/capstone-holdout/README.md`).
 
+The directory also preserves one **controlled drill**, which is not a feature delivery and is not counted among the seven runs above:
+
+- C7-DRILL-01: live retry, escalation and rollback, with a deliberately injected test failure, run in an isolated clone (Criterion 7). It was not scored by the evaluator.
+
 MR-CAP-006 and CAP-HO-01 were also scored on the Q1–Q5 quality rubric (`eval/capstone/rubric.json`, `eval/capstone/score_run_rubric.py`). See "Rubric evaluation" in their sections.
 
 ## Agent model per run
@@ -20,9 +24,10 @@ The agent model changed between runs. This was found during the criterion 10 imp
 |---|---|---|
 | MR-CAP-001 to MR-CAP-005 | `claude-opus-5-5` | 22 (4, 5, 4, 4, 5) |
 | MR-CAP-006, CAP-HO-01 | `claude-sonnet-5-5` | 10 (5, 5) |
+| C7-DRILL-01 (drill) | `claude-sonnet-5-5` | 7 |
 
 - **Evidence:** the `modelUsage` record in each preserved agent transcript, `evidence/<run-id>/0*.jsonl`.
-  - Every one of the 32 transcripts records exactly one model.
+  - Every one of the 39 transcripts records exactly one model (32 in the seven runs, 7 in the drill).
   - No run mixes models.
 - **Where the model came from:** `scripts/orchestrate.py` passes `--model` only when one is given, and none was given, so each session used the environment's default.
 - **Rubric judges:** both judgments (MR-CAP-006, CAP-HO-01) also used `claude-sonnet-5-5`. This is recorded in each rubric report.
@@ -460,3 +465,29 @@ This is the first run of a **frozen holdout task**, the normal case of the capst
 - **Evidence audit** (`CAP-HO-01-evidence-audit.json`, `fb55ab8`): prepared by Claude Code; **pending repository-owner confirmation**. It agrees with the scores. One minor discrepancy does not affect any score: Q5 says the Reviewer and Tester did not run `git diff`, but the Tester wrote that it did not check file scope itself.
 
 **Holdout coverage:** CAP-HO-01 has been executed and evaluated. CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen but not executed, so the rubric's level 4 normal/edge/adversarial coverage is not complete.
+
+## Preserved evidence: `evidence/C7-DRILL-01-20261203T031207Z/` (controlled drill)
+
+This is a **fault-injection drill** for Criterion 7, not a feature delivery. It exercises the retry, escalation and rollback path, which none of the seven runs above reached (they record no `routed_to_implementer` or `rollback` event). The full account, including which facts are owner-reported, is in `evidence/C7-DRILL-01-20261203T031207Z.md`.
+
+- **Isolation (owner-reported):** run in `~/marketradar-c7-drill`, an independent full clone on branch `c7-drill` at `fa63940`, with pushing disabled and a separate runs directory (`~/.marketradar/c7-drill-runs/`). The clone held one extra committed test, `tracker-api/tests/drill/c7-fault-injection.test.ts`, that fails on purpose. Neither the clone nor that test is in this repository, and this repository was not modified by the run.
+- **Task:** Vitest regression tests for `getSearchById` in `tracker-api/tests/store/searches.test.ts`. The acceptance criteria require `npm --prefix tracker-api test` to pass and forbid touching the drill test, so they cannot be met.
+- **Planned and executed:** 2026-12-03, 03:12:07 to 03:17:08 UTC. The plan was approved by the human approver at 03:15:21; the approval's `plan_sha256` matches `plan.md`.
+- **Copied** from the host with `rsync -a`. The rollback recovery store (`.rollback/`) lives outside the run directory and was not copied.
+- **Contents (29 files):** the MR-CAP-006 layout, with two attempts (`02`–`04`, `05`–`07`) and no Project Manager session, because the run escalated.
+- **Integrity:** `evidence/C7-DRILL-01-20261203T031207Z.sha256` lists all 29 files, in the same format as the earlier manifests, and `sha256sum -c` passes 29/29. **It has not been compared with the original directory on the host.** To check: `cd ~/.marketradar/c7-drill-runs/C7-DRILL-01-20261203T031207Z && shasum -a 256 -c <repo>/eval/capstone/evidence/C7-DRILL-01-20261203T031207Z.sha256`.
+- **Secret scan:** no API keys, tokens, private keys, passwords, emails or host home paths. `apiKeySource` is `none` in every transcript.
+
+### What the run recorded
+
+| | Result |
+|---|---|
+| Attempt 1 | Implementer changed `tracker-api/tests/store/searches.test.ts` (approved); Code Reviewer APPROVE; Tester FAIL (1 failed, 51 passed): the only failure was the drill test, and `searches.test.ts` passed. `routed_to_implementer` (attempt 1). |
+| Attempt 2 (retry) | Implementer made no change and reported the failure as outside the approved scope; Code Reviewer APPROVE; Tester FAIL with the same single failure. `routed_to_implementer` (attempt 2). |
+| Rollback | `rollback` event: `outcome: complete`, `verified: true`; `searches.test.ts` `restored`, no conflicts. `baseline_sha256` `a2d5d5cd…` equals the file at `fa63940`. Also recorded in `run.json` `rollback`. |
+| Escalation | `run_escalated`: "tests still failing after 2 implementer attempts"; `run.json` `status: escalated`. |
+| Cost | $0.448122 total over 7 sessions against a $2.00 run budget (each step at most $0.090997 of $0.60). |
+
+- **Containment:** both Tester runs recorded uid 65534, network blocked, no readable credential path and no unauthorized command.
+- **Audit:** 2 authorized Bash commands; 6 retrievals, 1 `classification_withheld`, 1 storage write.
+- **Not verified from the evidence:** that the clone's working tree was clean after the rollback, and the content of the fault-injection test (only its file name and failure message appear in the Tester transcripts).
