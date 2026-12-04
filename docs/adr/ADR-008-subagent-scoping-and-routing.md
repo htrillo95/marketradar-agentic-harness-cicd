@@ -60,8 +60,8 @@ The capstone requires an orchestrator delegating to scoped planner, implementer,
 
 ## Open risks
 
-- **The Implementer's Edit and Write are not limited by path (D13).** Scope is enforced by detection after the session, and an out-of-scope edit is escalated but not rolled back (workflow spec G9).
+- **The Implementer's Edit and Write are not limited by path (D13).** Scope is enforced by detection after the session, not prevented. An out-of-scope edit escalates the run, and an escalated run's changes are now rolled back automatically (`09ccd1b`; workflow spec G9). A verified rollback was shown live after a test-failure escalation (C7-DRILL-01, `222c718`); rollback after a scope escalation is covered only by fake-binary tests.
 - **The review stage stays optional in code**; only the acceptance rule requires it.
-- **Live failure paths have not been seen:** a review REJECT, a Tester FAIL routed back, or escalation at the attempt limit. They are covered only by fake-binary tests (G7).
+- **Live failure paths:** a Tester FAIL routed back, escalation at the attempt limit, and a verified rollback were shown live in a controlled drill (C7-DRILL-01, `222c718`). A review REJECT has not been seen live and is covered only by fake-binary tests (G7).
 - **Concurrent runs** against the same checkout are not supported (`README.md`, "Parallel sessions").
 - **Compliance sample:** two compliant Tester sessions out of five is not a compliance rate. Enforcement does not depend on compliance.

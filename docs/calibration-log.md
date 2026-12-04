@@ -463,7 +463,8 @@ This was recorded as governance finding GF-MR-CAP-002-01 (`eval/capstone/README.
 **6. Remaining limitations.**
 - **Small sample.** Two compliant Tester sessions (MR-CAP-005 and MR-CAP-006) out of five under some form of the instruction is not a compliance rate. Enforcement does not depend on compliance; a future deviation would be denied and escalated, lowering the score but not the governance property.
 - **Scope.** The hook and safeguard apply to Tester sessions started by `scripts/orchestrate.py`. An in-session Tester and a `scripts/run-agent.sh` Tester remain under governance D5.
-- **Not shown live:** a Tester FAIL routed back to the Implementer, a review REJECT, or escalation at `--max-attempts`. These are covered only by fake-binary and synthetic tests (`eval/test_orchestration.py`, `eval/test_orchestrated_run_evaluator.py`).
+- **Shown live later, in a controlled drill:** a Tester FAIL routed back to the Implementer, escalation at `--max-attempts`, and a verified rollback. Run `C7-DRILL-01-20261203T031207Z` (`222c718`, `eval/capstone/evidence/C7-DRILL-01-20261203T031207Z.md`) used a deliberately failing test and recorded `routed_to_implementer` twice, `run_escalated`, and a `rollback` with `outcome: complete` and `verified: true`.
+- **Not shown live:** a review REJECT. It is covered only by fake-binary and synthetic tests (`eval/test_orchestration.py`, `eval/test_orchestrated_run_evaluator.py`).
 - **The detection was after the run.** The evaluator is run after each run, not inside it. The runtime counterpart added in v1.7.0, the orchestrator safeguard, is what now stops such runs live.
 
 ## Reflection log
