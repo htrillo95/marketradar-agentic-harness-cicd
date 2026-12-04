@@ -2,6 +2,7 @@
 
 - **Scope:** capstone rubric criterion 10 (Iteration Narrative & Impact).
 - **Sources:** existing repository evidence only, as of commit `db06cc6`. No new runs were made for this report.
+  - **Later update:** §6 "Not demonstrated live" was revised to cite the controlled drill C7-DRILL-01 (`222c718`), preserved after that cutoff. No measurement, baseline comparison or calculation was changed.
 - **Labels used:**
   - **Measured:** from preserved run evidence or evaluator reports.
   - **Owner-reported:** stated by the repository owner and not verifiable from this repository.
@@ -156,7 +157,8 @@ At start-up it checks, as the test user, that loopback works and that external n
   - MR-CAP-001 to MR-CAP-005 ran on `claude-opus-5-5`; MR-CAP-006 and CAP-HO-01 on `claude-sonnet-5-5`. This is recorded in each transcript's `modelUsage`.
   - The orchestrator passes `--model` only when one is given, so the model came from the environment's default. No run compares the two models on the same task.
   - Both rubric judgments used `claude-sonnet-5-5`, the same model as the agents they judged, and each judgment ran once.
-- **Not demonstrated live:** a budget stop, a review REJECT, a Tester FAIL routed back to the Implementer, and vector retrieval inside an agent session. In MR-CAP-006 and CAP-HO-01, every agent retrieval was via keyword (`eval/capstone/README.md`); vector retrieval is verified only by the host check.
+- **Demonstrated live after the source cutoff:** a Tester FAIL routed back to the Implementer, escalation at the attempt limit, and a verified rollback, in the controlled drill `C7-DRILL-01-20261203T031207Z` (`222c718`; `eval/capstone/evidence/C7-DRILL-01-20261203T031207Z.md`). The drill used a deliberately failing test in an isolated clone and is not one of the seven runs above.
+- **Not demonstrated live:** a budget stop, a review REJECT, and vector retrieval inside an agent session. In MR-CAP-006 and CAP-HO-01, every agent retrieval was via keyword (`eval/capstone/README.md`); vector retrieval is verified only by the host check.
 
 ## 7. Evidence references
 
