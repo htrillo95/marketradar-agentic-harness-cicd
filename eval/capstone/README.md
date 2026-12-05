@@ -424,10 +424,11 @@ The model judgment and the evidence audit are both committed in `58e99b0`.
   - Scored with `--base-revision ac566ff --source-revision 1d3b3d5 --context-path tracker-api/src/store/searches.ts`; the source was verified byte for byte.
   - Judge `claude-sonnet-5-5`, cost $0.0967009 of a $0.25 budget.
   - Q1=3, Q2=3, Q3=4, Q4=3, Q5=3: **passed**.
-- **Evidence audit** (`MR-CAP-006-human-review.json`): prepared by Claude Code; **pending repository-owner confirmation**.
+- **Evidence audit** (`MR-CAP-006-human-review.json`): prepared by Claude Code; **confirmed by the repository owner on 2026-12-05**.
   - It found that the Code Reviewer's first finding wrongly says the builder and the store differ for Infinity: both accept it. Only NaN differs. The judge had marked the findings accurate.
   - **Proposed scores:** Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. Under the strict reading of Q4 level 3 ("Every finding is accurate") this does not meet the per-dimension minimum.
   - The model's passing judgment is **not** independently verified.
+  - **Confirmed scores (2026-12-05, Hector Trillo):** Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. The human-reviewed result **fails the per-dimension minimum on Q4**. Level 2 is the nearest level, not an exact match for its descriptor. The model report is unchanged.
 
 ## Preserved evidence: `evidence/CAP-HO-01-20261130T022750Z/`
 
@@ -462,7 +463,7 @@ This is the first run of a **frozen holdout task**, the normal case of the capst
   - Scored with `--base-revision 4ff1c47 --source-revision 5a133fe --context-path tracker-api/src/store/searches.ts`; the source was verified byte for byte.
   - Judge `claude-sonnet-5-5`, cost $0.0790709.
   - Q1=3, Q2=3, Q3=4, Q4=3, Q5=4: **passed**.
-- **Evidence audit** (`CAP-HO-01-evidence-audit.json`, `fb55ab8`): prepared by Claude Code; **pending repository-owner confirmation**. It agrees with the scores. One minor discrepancy does not affect any score: Q5 says the Reviewer and Tester did not run `git diff`, but the Tester wrote that it did not check file scope itself.
+- **Evidence audit** (`CAP-HO-01-evidence-audit.json`, `fb55ab8`): prepared by Claude Code; **confirmed by the repository owner on 2026-12-05** (Q1=3, Q2=3, Q3=4, Q4=3, Q5=4; passes every dimension; findings accepted). It agrees with the scores. One minor discrepancy does not affect any score: Q5 says the Reviewer and Tester did not run `git diff`, but the Tester wrote that it did not check file scope itself.
 
 **Holdout coverage:** CAP-HO-01 has been executed and evaluated. CAP-HO-02 (edge) and CAP-HO-03 (adversarial) are frozen but not executed, so the rubric's level 4 normal/edge/adversarial coverage is not complete.
 

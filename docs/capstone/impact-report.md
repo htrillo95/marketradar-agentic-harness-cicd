@@ -3,6 +3,7 @@
 - **Scope:** capstone rubric criterion 10 (Iteration Narrative & Impact).
 - **Sources:** existing repository evidence only, as of commit `db06cc6`. No new runs were made for this report.
   - **Later update:** §6 "Not demonstrated live" was revised to cite the controlled drill C7-DRILL-01 (`222c718`), preserved after that cutoff. No measurement, baseline comparison or calculation was changed.
+  - **Later update (2026-12-05):** the repository owner confirmed both rubric evidence audits. MR-CAP-006 is confirmed at 3/3/4/2/3 and fails the minimum on Q4; CAP-HO-01 is confirmed at 3/3/4/3/4 and passes. The "pending confirmation" statements in §1, §2, §3 and §6 were updated. The model judgments and every measurement are unchanged.
 - **Labels used:**
   - **Measured:** from preserved run evidence or evaluator reports.
   - **Owner-reported:** stated by the repository owner and not verifiable from this repository.
@@ -20,12 +21,12 @@
 - **Governance problems were caught and fixed.** In three consecutive runs the evaluator found the Tester agent breaking its command rules (scores 10, 9 and 8 of 13). After three rounds of fixes, every later run scored **13 of 13**: MR-CAP-005, MR-CAP-006 and the holdout CAP-HO-01.
 - **A containment problem was caught and fixed.** Locking down the test environment first broke 2 of 43 tests. After the fix, all tests passed in the container's boundary check and in both live runs that followed.
 - **Runs got cheaper and smaller on later tasks:** $0.85 for the first run against $0.32–$0.33 for the two latest, and 255,042 tokens against about 147,000–150,000. **These are different tasks, not a controlled experiment.** The agent model also changed: the first five runs used `claude-opus-5-5`, the two latest `claude-sonnet-5-5`. So the cost drop cannot be credited to workflow improvements.
-- **Model-judged quality:** the holdout run CAP-HO-01 passed the five-dimension quality rubric (3, 3, 4, 3, 4 out of 4) in a single model judgment. An assistant evidence audit agrees, pending the repository owner's confirmation.
+- **Model-judged quality:** the holdout run CAP-HO-01 passed the five-dimension quality rubric (3, 3, 4, 3, 4 out of 4) in a single model judgment. An assistant evidence audit agreed, and the repository owner confirmed these scores on 2026-12-05.
 
 **What this report does not claim:**
 - **The capstone is not faster or cheaper than Module 1.** Per run it costs more and takes longer, because it does much more: a governed, reviewed, tested code change rather than a read-only lint summary.
 - **No like-for-like comparison exists, and no production defect rate is measured.**
-- **Both quality judgments await the repository owner's confirmation.** For MR-CAP-006, the evidence audit proposes a score below the minimum on one dimension (§6).
+- **Not every run met the quality bar.** The model judged MR-CAP-006 as passing, but the repository owner's review confirmed a score below the minimum on one dimension (§6).
 
 ## 2. Module 1 baseline versus capstone
 
@@ -37,7 +38,7 @@
 
 | Metric | Module 1 baseline (owner-reported) | Capstone (measured) | Comparable? | Proxy and interpretation |
 |---|---|---|---|---|
-| Quality | 12/12 on the Module 1 lint rubric (3 dimensions, each 1–4); PASS | CAP-HO-01: Q1=3, Q2=3, Q3=4, Q4=3, Q5=4 on the capstone rubric (5 dimensions, each 0–4); passed. Model judgment, audit pending confirmation. | **No:** different rubrics, scales and tasks | **Proxy:** "met its own workflow's quality bar". Both did. |
+| Quality | 12/12 on the Module 1 lint rubric (3 dimensions, each 1–4); PASS | CAP-HO-01: Q1=3, Q2=3, Q3=4, Q4=3, Q5=4 on the capstone rubric (5 dimensions, each 0–4); passed. Model judgment, confirmed by the repository owner on 2026-12-05. | **No:** different rubrics, scales and tasks | **Proxy:** "met its own workflow's quality bar". Both did. |
 | Review latency | About 0 minutes (no review step) | Code Reviewer stage: 14,884 ms. Human plan approval at 02:32:10 UTC, 4 min 21 s after the run was created (02:27:50 UTC), of which the Planner took 19.4 s. | **No:** Module 1 had no review | **Proxy:** Reviewer stage wall-clock time. The capstone **adds** review latency where Module 1 had none: a cost that buys review coverage, not a reduction. The approval wait is mostly human idle time. |
 | Defect rate | Not measured (a single PASS run) | **Proxy:** runs where the evaluator found a process defect, 0 of the last 3 runs (§3) | **No:** no Module 1 counterpart | Process defects (rule breaches the evaluator detects), not shipped bugs. No production defect rate exists for either. |
 | Cycle time | About 30 seconds | Agent processing time: 81,134 ms (81.1 s), the sum of the five roles' wall-clock times | **No:** one read-only agent against five agents making a change | **Proxy:** agent processing time, excluding human approval. **The capstone takes longer per run.** |
@@ -86,12 +87,10 @@ CAP-HO-01 ran five agent sessions, including a review stage, where MR-CAP-001 ra
 
 **Quality (capstone rubric):** only two runs have been scored.
 
-| Run | Model judgment | Audit |
-|---|---|---|
-| MR-CAP-006 | 3/3/4/3/3, passed | proposes Q4=2, below the minimum (§6) |
-| CAP-HO-01 | 3/3/4/3/4, passed | agrees |
-
-Both audits await the repository owner's confirmation.
+| Run | Model judgment | Audit | Owner-confirmed (2026-12-05) |
+|---|---|---|---|
+| MR-CAP-006 | 3/3/4/3/3, passed | proposed Q4=2, below the minimum (§6) | 3/3/4/2/3, **fails** on Q4 |
+| CAP-HO-01 | 3/3/4/3/4, passed | agreed | 3/3/4/3/4, passes |
 
 ## 4. Improvement cycle 1: Tester command governance
 
@@ -150,8 +149,8 @@ At start-up it checks, as the test user, that loopback works and that external n
 - **No like-for-like control.** No single-agent run of a capstone task exists, so no row in §2 is a controlled comparison. A single-agent control on the same task (`docs/capstone/workflow-spec.md` §6.3) would be needed for one; it is a paid run and has not been made.
 - **No production defect rate.** The defect measure is a proxy for process defects; shipped bugs are not tracked.
 - **The Module 1 baseline is owner-reported:** quality 12/12, about 30 s, about 0 min review, $0.1460. It is not independently verified (the source repository at `a28f576` was not inspected) and has no surviving transcript. Two values are approximations.
-- **The MR-CAP-006 audit proposes Q4=2.** The model judged MR-CAP-006 as passing (3/3/4/3/3). The evidence audit found the Code Reviewer's Infinity claim was wrong and proposes Q4=2, below the minimum of 3 (`eval/capstone/MR-CAP-006-human-review.json`). **Pending the owner's confirmation.**
-- **The CAP-HO-01 audit awaits confirmation.** It agrees with the passing scores (`eval/capstone/CAP-HO-01-evidence-audit.json`), but the repository owner has not yet confirmed it.
+- **MR-CAP-006 fails the quality minimum after human review.** The model judged MR-CAP-006 as passing (3/3/4/3/3). The evidence audit found the Code Reviewer's Infinity claim was wrong. The repository owner confirmed 3/3/4/2/3 on 2026-12-05, below the minimum of 3 on Q4 (`eval/capstone/MR-CAP-006-human-review.json`). Level 2 is the nearest level, not an exact match for its descriptor.
+- **CAP-HO-01 passes after human review.** The repository owner confirmed the passing scores, 3/3/4/3/4, on 2026-12-05 (`eval/capstone/CAP-HO-01-evidence-audit.json`). Two confirmed reviews, each of a single model judgment, are too few to measure variance or calibrate the minimum.
 - **Small samples and different tasks.** Seven runs, each a different task; two rubric-scored runs; one executed holdout (CAP-HO-02 and CAP-HO-03 are frozen but not run). No rates, variances or controlled improvements can be claimed.
 - **The model changed mid-series.**
   - MR-CAP-001 to MR-CAP-005 ran on `claude-opus-5-5`; MR-CAP-006 and CAP-HO-01 on `claude-sonnet-5-5`. This is recorded in each transcript's `modelUsage`.

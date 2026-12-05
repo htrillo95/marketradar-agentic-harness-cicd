@@ -1,11 +1,26 @@
 {
   "title": "Claude Code evidence audit of the CAP-HO-01 capstone rubric judgment",
   "review_type": "Claude Code evidence audit, read-only, of the model judgment against the preserved evidence and Git objects. Recorded separately from the model report.",
-  "review_status": "pending repository-owner confirmation",
-  "status_note": "Prepared by Claude Code. The repository owner has not independently verified or approved these findings. Until confirmed, this is an assistant audit, not a human determination.",
+  "review_status": "confirmed by the repository owner",
+  "status_note": "Claude Code prepared this audit on 2026-11-30. On 2026-12-05 the repository owner accepted its findings, including the minor Q5 misattribution that does not affect the scores, and confirmed the human-reviewed scores Q1=3, Q2=3, Q3=4, Q4=3, Q5=4 (see confirmation). The audit_assessment section is kept as prepared.",
   "prepared_on": "2026-11-30",
   "prepared_by": "Claude Code (assistant), at the repository owner's request",
-  "confirmed_by": null,
+  "confirmed_by": "Hector Trillo",
+  "confirmed_on": "2026-12-05",
+  "confirmation": {
+    "confirmer_role": "repository owner",
+    "confirmed_scores": {
+      "Q1": 3,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 3,
+      "Q5": 4
+    },
+    "meets_minimum": true,
+    "dimensions_below_minimum": [],
+    "findings_accepted": "The repository owner accepted the audit's consistency checks, verified claims and discrepancy. The discrepancy is that the judge attributed 'did not run git diff' to the Tester; the Tester actually said it did not check file scope itself. It is minor and does not affect any score.",
+    "model_report": "eval/capstone/CAP-HO-01-rubric-report.json is unchanged; its SHA-256 still matches model_report.sha256. The frozen holdout task and the preserved run evidence are unchanged."
+  },
   "method": "Read-only checks of the preserved run evidence, the rubric report, the deterministic report and Git objects at 4ff1c47 and 5a133fe. No tests, agents, judges or paid calls.",
   "run_id": "CAP-HO-01-20261130T022750Z",
   "holdout": "frozen capstone holdout CAP-HO-01 (eval/fixtures/capstone-holdout/orchestration-task-CAP-HO-01.json, frozen in 4ff1c47)",
@@ -75,13 +90,13 @@
       "Q5": 4
     },
     "meets_minimum": true,
-    "summary": "No score-affecting factual error was found. The model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=4; every dimension at least 3), the deterministic gate is 13/13 and source verification passed. Human confirmation is pending."
+    "summary": "No score-affecting factual error was found. The model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=4; every dimension at least 3), the deterministic gate is 13/13 and source verification passed. On 2026-12-05 the repository owner, Hector Trillo, confirmed 3/3/4/3/4, so the human-reviewed result for CAP-HO-01 passes the per-dimension minimum of 3."
   },
   "limitations": [
     "One model judgment, run once, by the same model the agents used (claude-sonnet-5-5); no score variance was measured.",
     "The scorer validates the answer's form and evidence references, not the truth of justifications; this audit checked the claims listed above only.",
     "Retrieval in the run was keyword-only (option A); the vector backend is verified separately by the host check.",
     "The base revision 4ff1c47 is established by source reconstruction and the frozen-task commit, not by a commit recorded in run.json.",
-    "Human confirmation by the repository owner is pending."
+    "Human confirmation: the repository owner confirmed the scores on 2026-12-05 without re-running the judge; this does not measure score variance."
   ]
 }
