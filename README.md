@@ -21,7 +21,20 @@ This section runs the governed MarketRadar pipeline: Planner → human approval 
 - **Preserved runs:** `eval/capstone/README.md`
 - **Boundary checks:** `docs/capstone/execution-boundary-verification.md`
 
-**Time:** a full setup from a fresh clone has **not been timed yet**. The image build installs PyTorch (CPU) and sentence-transformers, and is the longest step.
+**Time:** the Free path below took **414 seconds (6 min 54 s)** from `git clone` to the step 5 result, in one timed run on 2026-12-05. It exited with code 0.
+- **Commit and branch:** commit `99ccdf58bd00d8e15956d8ce2b5822b9aebf3e55` on `capstone/milestone-3-evidence`.
+- **Host:** Apple M2, 16 GB RAM, macOS 15.6.1, Docker 29.6.2.
+- **Image build:** uncached, with `docker build --no-cache --pull`. It was the longest step at 5 min 10 s, because it installs PyTorch (CPU) and sentence-transformers.
+- **Results:**
+  - 659 tests passed;
+  - "Pipeline integrity check passed";
+  - `verify` reported 17 of 17 required checks, including 48 of 48 API tests run contained;
+  - the evaluator reported 13 of 13 checks for the preserved run MR-CAP-006.
+- **Evidence:** `docs/capstone/host-evidence/fresh-clone/` (`benchmark.sh` and `attempt-2.log`).
+- **Scope:** this times the Free path only. It evaluates preserved evidence and calls no model. A new live run (the optional paid path) has not been timed.
+- **First attempt:** an earlier attempt, `attempt-1.log`, completed steps 1 to 4 and then stopped without running step 5, so it is not counted. The suspected cause is that `docker run -i` read the remaining commands from stdin, but this is unconfirmed. Step 4 now reads from `/dev/null`.
+
+**Branch:** this quickstart and `scripts/run-orchestration.sh` are on the `capstone/milestone-3-evidence` branch. The default branch, `main`, does not include them yet, so a plain clone of `main` cannot follow these steps.
 
 ### Prerequisites
 
@@ -35,9 +48,13 @@ docker --version && git --version && bash --version | head -1
 
 ### Free path (no model calls)
 
-Run every command from the repository root on the host.
+Clone the capstone branch, then run every command from the repository root on the host.
 
 ```bash
+# 0. Clone the capstone branch and enter the repository
+git clone -b capstone/milestone-3-evidence https://github.com/htrillo95/marketradar-agentic-harness-cicd.git
+cd marketradar-agentic-harness-cicd
+
 # 1. Build the image (installs iptables, used by the run container's firewall)
 docker build -t agentic_engineer_4 .
 
@@ -55,7 +72,8 @@ docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
   python3 scripts/check-pipeline-integrity.py
 
 # 4. Verify the execution boundary in the real run container (no credential needed)
-scripts/run-orchestration.sh verify
+#    (</dev/null stops `docker run -i` from consuming later commands from stdin)
+scripts/run-orchestration.sh verify </dev/null
 
 # 5. Evaluate the preserved live run MR-CAP-006
 docker run --rm -v "$PWD":/workspace -w /workspace agentic_engineer_4 \
