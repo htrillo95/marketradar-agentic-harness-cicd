@@ -32,9 +32,9 @@ This section runs the governed MarketRadar pipeline: Planner → human approval 
   - the evaluator reported 13 of 13 checks for the preserved run MR-CAP-006.
 - **Evidence:** `docs/capstone/host-evidence/fresh-clone/` (`benchmark.sh` and `attempt-2.log`).
 - **Scope:** this times the Free path only. It evaluates preserved evidence and calls no model. A new live run (the optional paid path) has not been timed.
-- **First attempt:** an earlier attempt, `attempt-1.log`, completed steps 1 to 4 and then stopped without running step 5, so it is not counted. The suspected cause is that `docker run -i` read the remaining commands from stdin, but this is unconfirmed. Step 4 now reads from `/dev/null`.
+- **First attempt:** an earlier attempt, `attempt-1.log`, completed benchmark steps 1 to 6, from the clone through host verification (`verify`, `"passed": true`). It then stopped before benchmark step 7, the preserved evidence evaluation, so it is not counted. (Benchmark step 6 is step 4 below, and step 7 is step 5.) The suspected cause is that `docker run -i` read the remaining commands from stdin, but this is unconfirmed. Step 4 below now reads from `/dev/null`.
 
-**Branch:** this quickstart and `scripts/run-orchestration.sh` are on the `capstone/milestone-3-evidence` branch. The default branch, `main`, does not include them yet, so a plain clone of `main` cannot follow these steps.
+**Branch:** this quickstart and `scripts/run-orchestration.sh` have been on the default branch, `main`, since PR #5 was merged (`6221e75`), so a plain clone can follow these steps. The timed run above was made on the `capstone/milestone-3-evidence` branch before that merge, not on `main`.
 
 ### Prerequisites
 
@@ -48,11 +48,11 @@ docker --version && git --version && bash --version | head -1
 
 ### Free path (no model calls)
 
-Clone the capstone branch, then run every command from the repository root on the host.
+Clone the repository (the default branch, `main`), then run every command from the repository root on the host.
 
 ```bash
-# 0. Clone the capstone branch and enter the repository
-git clone -b capstone/milestone-3-evidence https://github.com/htrillo95/marketradar-agentic-harness-cicd.git
+# 0. Clone the repository and enter it
+git clone https://github.com/htrillo95/marketradar-agentic-harness-cicd.git
 cd marketradar-agentic-harness-cicd
 
 # 1. Build the image (installs iptables, used by the run container's firewall)
