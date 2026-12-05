@@ -1,0 +1,6 @@
+command=bash scripts/run-dependency-audit.sh /tmp/criterion8-measurement/20261201T025818Z/npm-before
+cwd=/workspace
+start=2026-12-01T02:58:18.591Z
+end=2026-12-01T02:58:58.765Z
+duration_ms=40173
+exit_code=0

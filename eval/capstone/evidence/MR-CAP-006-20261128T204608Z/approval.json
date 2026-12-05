@@ -1,0 +1,15 @@
+{
+  "approved_by": "Hector",
+  "approved_at": "2026-11-28T20:58:35.072178+00:00",
+  "plan_sha256": "5196d7a1b0ece65240f545e86264d02f3e86a9e18c8f28836a1b7632a0644706",
+  "approved_files": [
+    "tracker-api/src/services/facebook-scraper.ts",
+    "tracker-api/tests/services/facebook-scraper.test.ts"
+  ],
+  "review_required": true,
+  "limits": {
+    "step_budget_usd": 0.6,
+    "run_budget_usd": 2.0,
+    "step_timeout_seconds": 900
+  }
+}

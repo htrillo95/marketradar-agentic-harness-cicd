@@ -1,0 +1,14 @@
+{
+  "approved_by": "Hector",
+  "approved_at": "2026-12-03T03:15:21.774492+00:00",
+  "plan_sha256": "58df5410bdf90121cc8a6fb57c33bb3de1045f8934333a8400c3a46acfebfaac",
+  "approved_files": [
+    "tracker-api/tests/store/searches.test.ts"
+  ],
+  "review_required": true,
+  "limits": {
+    "step_budget_usd": 0.6,
+    "run_budget_usd": 2.0,
+    "step_timeout_seconds": 900
+  }
+}

@@ -1,3 +1,9 @@
+---
+name: summarize-session
+description: Generate a concise bullet-point summary of the current work session.
+version: v0.1.0
+---
+
 Generate a concise bullet-point summary of the current work session.
 
 Include the following sections:

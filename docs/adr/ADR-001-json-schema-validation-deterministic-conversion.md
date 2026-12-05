@@ -28,3 +28,10 @@ Cycle time fell from 45 seconds to 0.2 seconds, token cost fell from $0.003 per 
 - Before-conversion measurement: `docs/calibration-log.md`, before-conversion entry.
 - After-conversion measurement in isolation: `docs/calibration-log.md`, after-conversion entry.
 - Integrated end-to-end regression check: `docs/calibration-log.md`, integrated end-to-end regression check.
+
+## Open risks
+
+Added 2026-11-29; the decision above is unchanged.
+- **The evidence predates MarketRadar.** The before and after measurements and the integrated regression check (dated 2026-06-06) entered the repository with the course-template commit `deb4c6a`, before the MarketRadar migration (`f18426b`, 2026-11-02). The repository holds no transcripts for them, so they cannot be re-checked.
+- **The validator is not on the capstone orchestration path.** `scripts/orchestrate.py`, `CLAUDE.md` and `.claude/settings.json` do not call `scripts/validate_handoff_deterministic.py`. The capstone pipeline passes handoffs as prompt text and checks agent outputs with its own parsers (`docs/step-classification.md`, "Capstone orchestration pipeline steps"). The validator is exercised only by its unit tests, `eval/test_deterministic_step.py`, in the CI eval gate.
+- **Terse output.** The script returns a structured problem list, not a prose explanation (see Consequences). Whether that is enough for debugging has not been tested in use.

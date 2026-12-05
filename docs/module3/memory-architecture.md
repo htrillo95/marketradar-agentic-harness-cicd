@@ -96,7 +96,7 @@ Because safeguard 3 showed that a policy-only guard can be overridden, a Git pre
 
 ### Current status
 
-This layer is currently empty — MarketRadar has no indexed reference documents yet. It should stay empty until a document becomes large enough, or infrequent enough in need, that loading it into every session would waste context. Adding a document here is justified once, for example, a pull request description needs to be preserved after merge to explain a past change, a feature accumulates a design write-up too long for project memory, or a technical investigation (such as scraping approach notes) produces findings worth keeping but not worth re-reading every session. See `.memory/reference/REFERENCE_INDEX.md` for the current index and retrieval rule.
+This layer holds seven documents besides `REFERENCE_INDEX.md`: six lesson files (`lesson-*.md`), five classified `internal` and one (`lesson-session-data-security.md`) `confidential`, plus `lessons-ground-truth.md`, which has no `classification:` field. The retrieval MCP server (`mcp-servers/retrieval/server.py`) chunks these files and serves them within each role's classification ceiling; a file without a classification is treated as `confidential`. `REFERENCE_INDEX.md` itself still says the layer is empty; it is human-maintained and has not been updated. A new document belongs here only when it is large enough, or infrequent enough in need, that loading it into every session would waste context. Adding a document here is justified once, for example, a pull request description needs to be preserved after merge to explain a past change, a feature accumulates a design write-up too long for project memory, or a technical investigation (such as scraping approach notes) produces findings worth keeping but not worth re-reading every session. See `.memory/reference/REFERENCE_INDEX.md` for the current index and retrieval rule.
 
 ### Belongs here
 - Historical pull request descriptions that explain why major MarketRadar changes were made.
@@ -131,6 +131,14 @@ This layer is currently empty — MarketRadar has no indexed reference documents
 | Credentials, tokens, cookies, and secrets | Do not store | Sensitive data must never be persisted in agent memory. |
 | Credential location | Project memory | Records only the access method/environment-variable name, never the credential value. |
 | Temporary scrape/debugging output | Do not store | Session-specific noise that becomes stale immediately. |
+
+## Memory vs Context vs Prompt
+
+| Placement | What goes there (in this repository) | Rationale |
+|---|---|---|
+| **Prompt** | Standing role instructions and behavioural constraints: the agent definitions (`.claude/agents/*.md`), `CLAUDE.md`, and `TESTER_COMMAND_RULES`, which `scripts/orchestrate.py` adds to every orchestrated Tester handoff. | They must apply in every session of a role, whatever the task, and change only through a reviewed, versioned edit. They are rules for behaviour, not facts to recall. |
+| **Context** | Task-specific inputs for one run: the task file (`eval/fixtures/*.json`), the approved `plan.md` that the orchestrator passes to the Implementer, and the documents returned by `mcp__retrieval__retrieve` from `.memory/reference/`. | They matter only for the current task. Loading them per task keeps each session small and bound to what was approved, and reference documents are retrieved only when relevant (see Alternative 3). |
+| **Memory** | Information that must persist across sessions, in the existing layers: project state in `.memory/project/`, human-owned rules in `.memory/knowledge/` (including the handoff templates), and indexed reference documents in `.memory/reference/`. Run outcomes are stored separately through the storage MCP server (`task-outcome/<task_id>`). | It must survive between sessions and is not authoritative in the code. Each layer has its own lifecycle and write permission (see the layer sections above). |
 
 ## Alternatives considered
 

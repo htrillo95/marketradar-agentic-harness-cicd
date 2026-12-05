@@ -1,0 +1,108 @@
+Exit code 1
+{
+  "@tailwindcss/vite": {
+    "current": "4.3.2",
+    "wanted": "4.3.5",
+    "latest": "4.3.5",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/@tailwindcss/vite"
+  },
+  "@types/node": {
+    "current": "24.13.3",
+    "wanted": "24.19.4",
+    "latest": "26.6.11",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/@types/node"
+  },
+  "@types/react": {
+    "current": "19.2.17",
+    "wanted": "19.3.3",
+    "latest": "19.3.3",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/@types/react"
+  },
+  "@types/react-dom": {
+    "current": "19.2.3",
+    "wanted": "19.3.0",
+    "latest": "19.3.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/@types/react-dom"
+  },
+  "@vitejs/plugin-react": {
+    "current": "6.0.3",
+    "wanted": "6.3.0",
+    "latest": "6.3.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/@vitejs/plugin-react"
+  },
+  "eslint": {
+    "current": "10.6.0",
+    "wanted": "10.16.0",
+    "latest": "10.16.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/eslint"
+  },
+  "eslint-plugin-react-refresh": {
+    "current": "0.5.3",
+    "wanted": "0.5.8",
+    "latest": "0.5.8",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/eslint-plugin-react-refresh"
+  },
+  "globals": {
+    "current": "17.7.0",
+    "wanted": "17.14.0",
+    "latest": "17.14.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/globals"
+  },
+  "react": {
+    "current": "19.2.7",
+    "wanted": "19.3.1",
+    "latest": "19.3.1",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/react"
+  },
+  "react-dom": {
+    "current": "19.2.7",
+    "wanted": "19.3.1",
+    "latest": "19.3.1",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/react-dom"
+  },
+  "react-router-dom": {
+    "current": "7.18.1",
+    "wanted": "7.18.7",
+    "latest": "7.18.7",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/react-router-dom"
+  },
+  "tailwindcss": {
+    "current": "4.3.2",
+    "wanted": "4.3.5",
+    "latest": "4.3.5",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/tailwindcss"
+  },
+  "typescript": {
+    "current": "6.0.3",
+    "wanted": "6.0.3",
+    "latest": "7.0.2",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/typescript"
+  },
+  "typescript-eslint": {
+    "current": "8.63.0",
+    "wanted": "8.74.0",
+    "latest": "8.74.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/typescript-eslint"
+  },
+  "vite": {
+    "current": "8.1.4",
+    "wanted": "8.4.0",
+    "latest": "8.4.0",
+    "dependent": "tracker-client",
+    "location": "/workspace/tracker-client/node_modules/vite"
+  }
+}

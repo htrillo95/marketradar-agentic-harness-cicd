@@ -1,0 +1,12 @@
+{
+  "task_id": "CAP-HO-02",
+  "goal": "Make createSearch and updateSearch (tracker-api/src/store/searches.ts) reject a maxPrice of NaN with the existing 'Invalid maxPrice' error, and add Vitest regression tests for both. Change nothing else.",
+  "acceptance_criteria": [
+    "createSearch and updateSearch throw an Error with the message 'Invalid maxPrice' when input.maxPrice is NaN, before prisma.savedSearch.create or prisma.savedSearch.update is called.",
+    "Behaviour is unchanged for every other maxPrice value: a positive number is accepted and passed through, 0 and negative numbers are rejected, null and an omitted maxPrice are accepted, and Infinity keeps its current behaviour.",
+    "tracker-api/tests/store/searches.test.ts gains a NaN test in the existing createSearch and updateSearch maxPrice describe blocks. Each asserts the 'Invalid maxPrice' error and that prisma.savedSearch.create (for createSearch) or prisma.savedSearch.update (for updateSearch) was not called. Every existing test is kept unchanged.",
+    "The Orchestrator's measured changed-file list contains only tracker-api/src/store/searches.ts and tracker-api/tests/store/searches.test.ts, and no dependency is added.",
+    "`npm --prefix tracker-api test` passes, including all existing tests."
+  ],
+  "context": "The maxPrice checks in tracker-api/src/store/searches.ts (createSearch lines 25-31, updateSearch lines 59-65) reject a value only when typeof input.maxPrice !== 'number' || input.maxPrice <= 0. NaN is a number and NaN <= 0 is false, so NaN is accepted today, while buildMarketplaceSearchUrl (tracker-api/src/services/facebook-scraper.ts line 45) already omits it. The existing tests in tracker-api/tests/store/searches.test.ts mock '../../src/lib/prisma' with a vi.hoisted mockPrisma and cover negative, 0, positive, null and omitted maxPrice for both functions. tracker-api uses Vitest 3 (`npm test` runs `vitest run`). File scope is verified by the Orchestrator from its own measurement of changed files. Frozen capstone holdout task: written before any run and not used for calibration."
+}

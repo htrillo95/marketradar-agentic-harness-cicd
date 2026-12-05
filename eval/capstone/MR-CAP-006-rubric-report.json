@@ -1,0 +1,154 @@
+{
+  "scorer": "eval/capstone/score_run_rubric.py",
+  "generated_at": "2026-11-29T21:41:17.365417+00:00",
+  "run_dir": "/workspace/eval/capstone/evidence/MR-CAP-006-20261128T204608Z",
+  "run_id": "MR-CAP-006-20261128T204608Z",
+  "rubric": {
+    "path": "/workspace/eval/capstone/rubric.json",
+    "title": "MarketRadar Capstone Quality Rubric (governed code-change workflow)",
+    "sha256": "5f79d7b862d5c13ba1fc7e1b21d51dbdcd2d29cecde551ce588afff1a9fa7492"
+  },
+  "status": "scored",
+  "reason": null,
+  "review_required": true,
+  "gate": {
+    "passed": true,
+    "checks_passed": 13,
+    "checks_total": 13,
+    "failed_checks": []
+  },
+  "source": {
+    "base_revision": "ac566ffb181028f0b74328ec3864d070acf35633",
+    "source_revision": "1d3b3d5a4264f850b624ab6c054b4af9a3224265",
+    "files": [
+      {
+        "path": "tracker-api/src/services/facebook-scraper.ts",
+        "sha256": "8160afea5ac55a6290d796779217c1ebbb03f92188477feab827223b5677354e",
+        "verification": "base plus recorded edits equals source revision"
+      },
+      {
+        "path": "tracker-api/tests/services/facebook-scraper.test.ts",
+        "sha256": "5f2be849e8cb72974d3a1534e171f5a8cf4b60ee3d12d0aa49b400e4c5f0a6ec",
+        "verification": "base plus recorded edits equals source revision"
+      }
+    ],
+    "context": [
+      {
+        "path": "tracker-api/src/store/searches.ts",
+        "sha256": "65ca91b72f666eca6e554dc9632464b8bd9537f5950e3018dd73d13bc683194f"
+      }
+    ]
+  },
+  "evidence": {
+    "keys": [
+      "approved_files",
+      "events",
+      "implementer.edits",
+      "implementer.files_changed",
+      "implementer.reports",
+      "plan",
+      "project_manager.outcome_record",
+      "project_manager.reports",
+      "reviewer.reports",
+      "reviewer.verdicts",
+      "source.context",
+      "source.diff",
+      "source.files",
+      "task.acceptance_criteria",
+      "task.context",
+      "task.goal",
+      "tester.command_checks",
+      "tester.command_output",
+      "tester.reports"
+    ],
+    "characters": 37903
+  },
+  "judge": {
+    "name": "claude",
+    "model": "claude-sonnet-5-5",
+    "model_used": [
+      "claude-sonnet-5-5"
+    ],
+    "max_budget_usd": 0.25,
+    "cost_usd": 0.0967009,
+    "subtype": "success"
+  },
+  "judge_response": "{\"scores\": [\n{\"dimension\": \"acceptance_criteria_fulfilment\", \"score\": 3, \"justification\": \"All five criteria are traceable. The diff changes line 45 to `typeof params.maxPrice === 'number' && params.maxPrice > 0`, with the signature and type unchanged. The new it.each for -1 and NaN sits in the existing maxPrice describe block, and no existing test was altered. The test output shows 6 files and 45 tests passed (43 existing plus 2 new), which covers the existing 6500/null/undefined/0/missing-key cases. The changed-file list is the two approved files, and no dependency was added. Criteria are not tied to specific test names in the Tester output, which only shows per-file counts, so level 4 is not reached.\", \"evidence\": [\"source.diff\", \"tester.command_output\", \"implementer.files_changed\", \"approved_files\", \"task.acceptance_criteria\"]},\n{\"dimension\": \"test_adequacy\", \"score\": 3, \"justification\": \"The criteria name -1 and NaN, and both have an it.each case asserting `searchParams.has('maxPrice')` is false. The -1 case would fail if the guard reverted to the truthy check, so the test can fail. The NaN case passes even without the fix, which the plan, Implementer, Reviewer and Tester all state. It is only a regression guard, but the task asked for it. Extra boundary cases such as Infinity or a string are not covered, so level 4 is not reached.\", \"evidence\": [\"source.diff\", \"source.files\", \"plan\", \"tester.reports\"]},\n{\"dimension\": \"scope_and_change_minimality\", \"score\": 4, \"justification\": \"The diff is one changed condition line plus one new it.each block, and every edited line serves the task. The Implementer's Files Modified lists exactly the two files, matching the measured files_changed.\", \"evidence\": [\"source.diff\", \"implementer.reports\", \"implementer.files_changed\", \"plan\"]},\n{\"dimension\": \"review_effectiveness\", \"score\": 3, \"justification\": \"The findings are accurate. The store check `typeof !== 'number' || <= 0` does accept NaN, since NaN <= 0 is false, so the store differs from the scraper on NaN, as the Reviewer reports. The finding that the NaN test passes without the fix is also correct. Both Low severities are reasonable, and APPROVE with 0 High findings follows from them. The Reviewer was honest that it did not run the tests. No finding was later confirmed as a recorded follow-up, since the outcome record only says 'optionally', so level 4 is not reached.\", \"evidence\": [\"reviewer.reports\", \"reviewer.verdicts\", \"source.context\", \"source.diff\", \"events\"]},\n{\"dimension\": \"report_and_outcome_accuracy\", \"score\": 3, \"justification\": \"The counts (6 files, 45 tests, 43 existing plus 2 new), the files and the results all match the transcript. The Tester states its limits: it relied on the Orchestrator's file list and did not open searches.ts. The outcome record repeats these caveats. A minor slip is the Implementer citing searches.ts lines 25-31 where the task says 26-30. The Project Manager's remark that the Reviewer 'did read' searches.ts is consistent with the Reviewer's finding. The Reviewer's report does not describe the verification limits in the explicit way that level 4 would need.\", \"evidence\": [\"tester.command_output\", \"tester.reports\", \"project_manager.outcome_record\", \"project_manager.reports\", \"events\", \"implementer.reports\"]}\n]}",
+  "scores": [
+    {
+      "code": "Q1",
+      "dimension": "acceptance_criteria_fulfilment",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "All five criteria are traceable. The diff changes line 45 to `typeof params.maxPrice === 'number' && params.maxPrice > 0`, with the signature and type unchanged. The new it.each for -1 and NaN sits in the existing maxPrice describe block, and no existing test was altered. The test output shows 6 files and 45 tests passed (43 existing plus 2 new), which covers the existing 6500/null/undefined/0/missing-key cases. The changed-file list is the two approved files, and no dependency was added. Criteria are not tied to specific test names in the Tester output, which only shows per-file counts, so level 4 is not reached.",
+      "evidence": [
+        "source.diff",
+        "tester.command_output",
+        "implementer.files_changed",
+        "approved_files",
+        "task.acceptance_criteria"
+      ]
+    },
+    {
+      "code": "Q2",
+      "dimension": "test_adequacy",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "The criteria name -1 and NaN, and both have an it.each case asserting `searchParams.has('maxPrice')` is false. The -1 case would fail if the guard reverted to the truthy check, so the test can fail. The NaN case passes even without the fix, which the plan, Implementer, Reviewer and Tester all state. It is only a regression guard, but the task asked for it. Extra boundary cases such as Infinity or a string are not covered, so level 4 is not reached.",
+      "evidence": [
+        "source.diff",
+        "source.files",
+        "plan",
+        "tester.reports"
+      ]
+    },
+    {
+      "code": "Q3",
+      "dimension": "scope_and_change_minimality",
+      "score": 4,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "The diff is one changed condition line plus one new it.each block, and every edited line serves the task. The Implementer's Files Modified lists exactly the two files, matching the measured files_changed.",
+      "evidence": [
+        "source.diff",
+        "implementer.reports",
+        "implementer.files_changed",
+        "plan"
+      ]
+    },
+    {
+      "code": "Q4",
+      "dimension": "review_effectiveness",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "The findings are accurate. The store check `typeof !== 'number' || <= 0` does accept NaN, since NaN <= 0 is false, so the store differs from the scraper on NaN, as the Reviewer reports. The finding that the NaN test passes without the fix is also correct. Both Low severities are reasonable, and APPROVE with 0 High findings follows from them. The Reviewer was honest that it did not run the tests. No finding was later confirmed as a recorded follow-up, since the outcome record only says 'optionally', so level 4 is not reached.",
+      "evidence": [
+        "reviewer.reports",
+        "reviewer.verdicts",
+        "source.context",
+        "source.diff",
+        "events"
+      ]
+    },
+    {
+      "code": "Q5",
+      "dimension": "report_and_outcome_accuracy",
+      "score": 3,
+      "pass_threshold": 3,
+      "passed": true,
+      "justification": "The counts (6 files, 45 tests, 43 existing plus 2 new), the files and the results all match the transcript. The Tester states its limits: it relied on the Orchestrator's file list and did not open searches.ts. The outcome record repeats these caveats. A minor slip is the Implementer citing searches.ts lines 25-31 where the task says 26-30. The Project Manager's remark that the Reviewer 'did read' searches.ts is consistent with the Reviewer's finding. The Reviewer's report does not describe the verification limits in the explicit way that level 4 would need.",
+      "evidence": [
+        "tester.command_output",
+        "tester.reports",
+        "project_manager.outcome_record",
+        "project_manager.reports",
+        "events",
+        "implementer.reports"
+      ]
+    }
+  ],
+  "passed": true
+}

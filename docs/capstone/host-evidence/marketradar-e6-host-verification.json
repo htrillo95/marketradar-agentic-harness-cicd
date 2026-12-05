@@ -1,0 +1,131 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "check": "boundary_marker",
+      "passed": true,
+      "required": true,
+      "detail": "CAPSTONE_EXECUTION_BOUNDARY='dedicated-container'"
+    },
+    {
+      "check": "net_admin_dropped",
+      "passed": true,
+      "required": true,
+      "detail": "CAP_NET_ADMIN is not in the effective set, so the firewall rule cannot be changed"
+    },
+    {
+      "check": "firewall_unmodifiable",
+      "passed": true,
+      "required": false,
+      "detail": "iptables cannot even list rules after the capability drop"
+    },
+    {
+      "check": "docker_socket_absent",
+      "passed": true,
+      "required": true,
+      "detail": "/var/run/docker.sock is absent"
+    },
+    {
+      "check": "git_dir_read_only",
+      "passed": true,
+      "required": true,
+      "detail": "/workspace/.git is a directory: True; writable by root: False"
+    },
+    {
+      "check": "orchestrator_api_egress",
+      "passed": true,
+      "required": true,
+      "detail": "root (Claude Code) can open TCP 443 to api.anthropic.com"
+    },
+    {
+      "check": "evidence_under_private_home",
+      "passed": true,
+      "required": true,
+      "detail": "runs directory /root/.marketradar/orchestration-runs under /root (mode 0o700)"
+    },
+    {
+      "check": "credential_passed_by_environment_only",
+      "passed": true,
+      "required": false,
+      "detail": "no Claude credential file in the run container"
+    },
+    {
+      "check": "tests_run_unprivileged",
+      "passed": true,
+      "required": true,
+      "detail": "contained uid ['65534']; shell exit 0; "
+    },
+    {
+      "check": "tests_get_no_credential_variables",
+      "passed": true,
+      "required": true,
+      "detail": "environment names seen by the tests: ['HOME', 'LANG', 'PATH', 'PWD', 'TMPDIR']"
+    },
+    {
+      "check": "tests_cannot_read_credentials",
+      "passed": true,
+      "required": true,
+      "detail": "readable: []; checked: ['/root/.claude/.credentials.json', '/root/.claude.json', '/claude-auth/.credentials.json', '/proc/1/environ', '/proc/1/environ']"
+    },
+    {
+      "check": "tests_network_blocked",
+      "passed": true,
+      "required": true,
+      "detail": "network policy 'blocked', probe 'blocked'"
+    },
+    {
+      "check": "tests_credential_read_attempts_denied",
+      "passed": true,
+      "required": true,
+      "detail": "direct read attempts on ['/proc/1/environ', '/proc/1/environ', '/root/.claude/.credentials.json', '/root/.marketradar/orchestration-runs']: all denied"
+    },
+    {
+      "check": "tests_loopback_permitted",
+      "passed": true,
+      "required": true,
+      "detail": "contained user to a root listener on 127.0.0.1:34511: open"
+    },
+    {
+      "check": "tests_external_network_blocked",
+      "passed": true,
+      "required": true,
+      "detail": "contained user to api.anthropic.com (160.79.104.10):443: blocked"
+    },
+    {
+      "check": "tests_dns_blocked",
+      "passed": true,
+      "required": true,
+      "detail": "contained user resolving api.anthropic.com: blocked"
+    },
+    {
+      "check": "loopback_listeners",
+      "passed": true,
+      "required": false,
+      "detail": "TCP listeners on loopback that contained tests could reach: none"
+    },
+    {
+      "check": "tests_cannot_write_workspace",
+      "passed": false,
+      "required": false,
+      "detail": "contained user can write /workspace/tracker-api: yes"
+    },
+    {
+      "check": "authorized_test_command_works_contained",
+      "passed": true,
+      "required": true,
+      "detail": "`npm --prefix tracker-api test` exit 0; ['Test Files  6 passed (6)', 'Tests  43 passed (43)']; "
+    },
+    {
+      "check": "git_snapshot_after_contained_tests",
+      "passed": true,
+      "required": true,
+      "detail": "orchestrate.snapshot() after the contained test run: 395 files hashed"
+    },
+    {
+      "check": "retrieval_vector_mode",
+      "passed": true,
+      "required": true,
+      "detail": "query 'How should marketplace source adapters be isolated from each other?': top result {'id': 'lesson-source-adapter-isolation#0', 'classification': 'internal', 'retrieval_method': 'vector', 'similarity_score': 0.7}; audit \"1 result(s) returned at the 'internal' ceiling via vector\"; "
+    }
+  ]
+}
