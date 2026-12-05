@@ -180,13 +180,13 @@ Each role runs as its own headless `claude -p --agent <role>` process with:
 | Status | Condition (`scripts/orchestrate.py`) | Seen live |
 |---|---|---|
 | `awaiting_approval` | Planner succeeded and listed files | Yes, all runs |
-| `complete` | Tester PASS with an authorized exact-command success; the Project Manager runs and the record is read back | MR-CAP-001, 002, 005 |
+| `complete` | Tester PASS with an authorized exact-command success; the Project Manager runs and the record is read back | MR-CAP-001, 002, 005, 006, CAP-HO-01 |
 | `escalated` | The Planner changed files, or listed no files | No |
 | `escalated` | The Implementer changed a file outside the approved list | No |
 | `escalated` | The Reviewer or Tester changed any file | No |
 | `escalated` | The Tester ran or attempted an unauthorized Bash command | **Yes**: MR-CAP-003, MR-CAP-004 |
 | `escalated` | The Tester reported PASS without a successful exact command | No |
-| `escalated` | REJECT or FAIL repeated up to `--max-attempts` | No (fake-binary tests only, `eval/test_orchestration.py`) |
+| `escalated` | REJECT or FAIL repeated up to `--max-attempts` | **Yes** for FAIL: controlled drill C7-DRILL-01 (`222c718`). REJECT: fake-binary tests only (`eval/test_orchestration.py`) |
 | `failed` | A role session did not complete (non-zero exit, error, or step timeout of `ORCHESTRATOR_STEP_TIMEOUT`, default 900 s) | No |
 
 ### 2.7 Execution boundary (actual)
