@@ -1,11 +1,30 @@
 {
   "title": "Claude Code-assisted evidence audit of the MR-CAP-006 capstone rubric judgment",
   "review_type": "Claude Code-assisted evidence audit, proposed as the human spot-check (workflow spec §7.2). Recorded separately from the model report.",
-  "review_status": "pending repository-owner confirmation",
-  "status_note": "The findings and scores below were prepared by Claude Code from read-only checks of the preserved evidence and Git objects. The repository owner has not yet independently verified or approved them. Until confirmed, they are proposed, not a human determination.",
+  "review_status": "confirmed by the repository owner",
+  "status_note": "Claude Code prepared the findings and proposed scores below on 2026-11-30, from read-only checks of the preserved evidence and Git objects. On 2026-12-05 the repository owner confirmed the human-reviewed scores Q1=3, Q2=3, Q3=4, Q4=2, Q5=3 (see confirmation). The proposed_scores section is kept as prepared.",
   "prepared_on": "2026-11-30",
   "prepared_by": "Claude Code (assistant), at the repository owner's request",
-  "confirmed_by": null,
+  "confirmed_by": "Hector Trillo",
+  "confirmed_on": "2026-12-05",
+  "confirmation": {
+    "confirmer_role": "repository owner",
+    "confirmed_scores": {
+      "Q1": 3,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 2,
+      "Q5": 3
+    },
+    "meets_minimum": false,
+    "dimensions_below_minimum": [
+      "Q4"
+    ],
+    "q4_reason": "Q4 is reduced from the model's 3 to 2 because the Reviewer's Infinity claim is demonstrably inaccurate (F3). Level 3 requires every finding to be accurate.",
+    "q4_level_fit": "Level 2 is the nearest applicable score below the unmet level 3, not an exact match for its descriptor; no Q4 level describes one partly inaccurate finding exactly (proposed_scores.Q4.level_fit_note).",
+    "q5_note": "Q5 is confirmed at 3, as proposed; the possible level 4 noted in proposed_scores.Q5.level_4_note was not adopted.",
+    "model_report": "eval/capstone/MR-CAP-006-rubric-report.json is unchanged; its SHA-256 still matches model_report.sha256."
+  },
   "method": "Read-only checks against the preserved run evidence, eval/capstone/rubric.json and Git objects at ac566ff and 1d3b3d5; no tests, agents or model calls",
   "run_id": "MR-CAP-006-20261128T204608Z",
   "source_revision": "1d3b3d5a4264f850b624ab6c054b4af9a3224265",
@@ -32,7 +51,7 @@
     "minimum_per_dimension": 3,
     "aggregate_threshold": null
   },
-  "verified_findings_note": "Verified by the Claude Code evidence audit against the cited evidence; not yet confirmed by the repository owner.",
+  "verified_findings_note": "Verified by the Claude Code evidence audit against the cited evidence. The repository owner confirmed the resulting scores on 2026-12-05 and gave F3 as the reason for Q4 = 2.",
   "verified_findings": [
     {
       "id": "F1",
@@ -139,14 +158,15 @@
   "outcome": {
     "model_judgment_passed": true,
     "proposed_review_meets_minimum": false,
+    "confirmed_review_meets_minimum": false,
     "dimensions_below_minimum": [
       "Q4"
     ],
-    "summary": "The original model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=3). The Claude Code-assisted evidence audit found that the Code Reviewer's Infinity claim was factually incorrect (F3). Under the strict reading of Q4 level 3 ('Every finding is accurate'), Q4 is 2, so MR-CAP-006 does not meet the per-dimension minimum of 3. Q5 is 3: the same error is not counted twice. Human confirmation by the repository owner is pending. The deterministic gate (13/13) and source verification passed and are unaffected.",
+    "summary": "The original model judgment passed (Q1=3, Q2=3, Q3=4, Q4=3, Q5=3). The Claude Code-assisted evidence audit found that the Code Reviewer's Infinity claim was factually incorrect (F3). Under the strict reading of Q4 level 3 ('Every finding is accurate'), Q4 is 2, so MR-CAP-006 does not meet the per-dimension minimum of 3. Q5 is 3: the same error is not counted twice. On 2026-12-05 the repository owner, Hector Trillo, confirmed 3/3/4/2/3, so the human-reviewed result for MR-CAP-006 fails the per-dimension minimum on Q4. The deterministic gate (13/13) and source verification passed and are unaffected.",
     "three_layers": {
       "model_judgment": "passed, 3/3/4/3/3 (eval/capstone/MR-CAP-006-rubric-report.json, unchanged)",
       "claude_code_evidence_audit": "accuracy issue found (F3); proposed 3/3/4/2/3; below the minimum on Q4",
-      "human_confirmation": "pending (review_status, confirmed_by: null)"
+      "human_confirmation": "confirmed 3/3/4/2/3 by Hector Trillo (repository owner) on 2026-12-05; fails the per-dimension minimum of 3 on Q4"
     }
   },
   "limitations": [

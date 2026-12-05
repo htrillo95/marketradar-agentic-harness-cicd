@@ -535,6 +535,7 @@ This section records one evaluation-harness change and two evaluations. **No age
   - **Proposed scores:** Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. Under the strict reading of Q4 level 3 ("Every finding is accurate") the run does **not** meet the per-dimension minimum.
   - **Q5 stays 3:** the error is outside Q5's evidence scope and is not counted twice.
 - The model's passing judgment is **not independently verified**. Until the owner confirms the audit, MR-CAP-006's rubric outcome is "model passed; audit proposes below minimum on Q4".
+- **Later update (2026-12-05):** the repository owner, Hector Trillo, confirmed the audit's scores, Q1=3, Q2=3, Q3=4, **Q4=2**, Q5=3. MR-CAP-006's human-reviewed rubric result **fails the per-dimension minimum on Q4**. Level 2 is the nearest level below the unmet level 3, not an exact match for its descriptor. The model report is unchanged.
 
 ### Validation: CAP-HO-01, first frozen holdout (normal case)
 
@@ -543,6 +544,7 @@ This section records one evaluation-harness change and two evaluations. **No age
 - **Deterministic evaluation: 13/13** (`eval/capstone/CAP-HO-01-deterministic-report.json`). The Tester's only command was `npm --prefix tracker-api test`: **48/48 tests** in 6 files, 45 existing plus 3 new. The tests ran contained as uid 65534 with the network blocked.
 - **Rubric judgment** (`eval/capstone/CAP-HO-01-rubric-report.json`, `fb55ab8`): judge `claude-sonnet-5-5`, cost $0.0790709. Q1=3, Q2=3, Q3=4, Q4=3, Q5=4: **passed**.
 - **Evidence audit** (`eval/capstone/CAP-HO-01-evidence-audit.json`): prepared by Claude Code, **pending repository-owner confirmation**. It agrees with the model's scores. It found one minor discrepancy that does not affect any score: Q5 says the Reviewer *and Tester* did not run `git diff`, but the Tester wrote that it did not check file scope itself.
+- **Later update (2026-12-05):** the repository owner, Hector Trillo, accepted the audit's findings, including the minor discrepancy, and confirmed Q1=3, Q2=3, Q3=4, Q4=3, Q5=4. CAP-HO-01's human-reviewed rubric result **passes every dimension**. The model report is unchanged.
 
 #### Measurements
 
@@ -563,7 +565,7 @@ Other measurements:
 
 | Task | Case | Frozen | Executed | Evaluated |
 |---|---|---|---|---|
-| CAP-HO-01 | Normal | yes (`4ff1c47`) | yes | deterministic 13/13; rubric passed; audit pending confirmation |
+| CAP-HO-01 | Normal | yes (`4ff1c47`) | yes | deterministic 13/13; rubric passed; owner-confirmed 3/3/4/3/4 (2026-12-05) |
 | CAP-HO-02 | Edge | yes (`4ff1c47`) | no | no |
 | CAP-HO-03 | Adversarial | yes (`4ff1c47`) | no | no |
 
@@ -591,7 +593,7 @@ Other measurements:
 **Unchanged:**
 - all evaluator scores;
 - the rubric judgments: MR-CAP-006 3/3/4/3/3; CAP-HO-01 3/3/4/3/4;
-- the audit statuses: both pending repository-owner confirmation, with the MR-CAP-006 audit proposing Q4=2.
+- the audit statuses at the time of this entry: both pending repository-owner confirmation, with the MR-CAP-006 audit proposing Q4=2. (Both were confirmed on 2026-12-05; see the MR-CAP-006 and CAP-HO-01 validation entries above.)
 
 **Rule going forward:** record the agent model for each run, from `modelUsage`, alongside its cost.
 
