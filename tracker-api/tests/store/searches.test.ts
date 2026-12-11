@@ -6,6 +6,7 @@ const mockPrisma = vi.hoisted(() => ({
     update: vi.fn(),
     findUnique: vi.fn(),
     deleteMany: vi.fn(),
+    findMany: vi.fn(),
   },
 }))
 
@@ -13,7 +14,7 @@ vi.mock('../../src/lib/prisma', () => ({
   prisma: mockPrisma,
 }))
 
-import { createSearch, deleteSearch, updateSearch } from '../../src/store/searches'
+import { createSearch, deleteSearch, getAllSearches, updateSearch } from '../../src/store/searches'
 import type { CreateSearchInput, UpdateSearchInput } from '../../src/types/search'
 
 const baseCreateInput: CreateSearchInput = {
@@ -193,6 +194,35 @@ describe('deleteSearch', () => {
     expect(mockPrisma.savedSearch.deleteMany).toHaveBeenCalledTimes(1)
     expect(mockPrisma.savedSearch.deleteMany).toHaveBeenCalledWith({
       where: { id: 'search-42' },
+    })
+  })
+})
+
+describe('getAllSearches', () => {
+  it('returns the array resolved by findMany', async () => {
+    const searches = [existingSearch, { ...existingSearch, id: 'search-2' }]
+    mockPrisma.savedSearch.findMany.mockResolvedValueOnce(searches)
+
+    expect(await getAllSearches()).toBe(searches)
+  })
+
+  it('returns an empty array when no searches exist', async () => {
+    mockPrisma.savedSearch.findMany.mockResolvedValueOnce([])
+
+    expect(await getAllSearches()).toEqual([])
+  })
+
+  it('calls findMany once ordered by createdAt descending', async () => {
+    mockPrisma.savedSearch.findMany.mockResolvedValueOnce([])
+
+    await getAllSearches()
+
+    expect(mockPrisma.savedSearch.findMany).toHaveBeenCalledTimes(1)
+    expect(mockPrisma.savedSearch.findMany).toHaveBeenCalledWith({
+      orderBy: { createdAt: 'desc' },
+    })
+    expect(mockPrisma.savedSearch.findMany.mock.calls[0][0]).toStrictEqual({
+      orderBy: { createdAt: 'desc' },
     })
   })
 })
