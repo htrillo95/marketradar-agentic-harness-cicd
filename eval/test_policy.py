@@ -1677,7 +1677,8 @@ def _summary_check_rows(summary_text):
     rows = {}
     pattern = r"^\| (\w+) \| (gating|advisory) \| ([^|]+?) \| ([^|]+?) \|(?: ([^|]+?) \|)?$"
     for match in re.finditer(pattern, summary_text, re.M):
-        rows[match.group(1)] = match.group(2, 3, 4, 5)
+        kind, status, raw_result, reason = match.group(2, 3, 4, 5)
+        rows[match.group(1)] = (kind, status, raw_result, None if reason == "-" else reason)
     return rows
 
 
