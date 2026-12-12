@@ -1114,7 +1114,7 @@ def test_eval_gate_rubric_step_is_advisory_and_runs_in_docker():
     assert "steps.deterministic.outcome == 'success'" in step["if"]
 
 
-def test_openrouter_key_is_scoped_to_the_rubric_step_only():
+def test_openrouter_key_is_scoped_to_model_steps():
     workflow = _workflow()
     assert "OPENROUTER_API_KEY" not in json.dumps(workflow.get("env", {}))
     holders = []
@@ -1122,8 +1122,8 @@ def test_openrouter_key_is_scoped_to_the_rubric_step_only():
         assert "OPENROUTER_API_KEY" not in json.dumps(job.get("env", {})), f"{job_name} exposes the key job-wide"
         for step in job.get("steps", []):
             if "OPENROUTER_API_KEY" in json.dumps(step.get("env", {})):
-                holders.append((job_name, step.get("id")))
-    assert holders == [("eval-gate", "rubric")]
+                holders.append((job_name, step.get("id") or step.get("name")))
+    assert holders == [("eval-gate", "rubric"), ("advisory-review", REVIEW_STEP_NAME)]
     rubric_env = _step(workflow["jobs"]["eval-gate"], "rubric")["env"]
     assert rubric_env["OPENROUTER_API_KEY"] == "${{ secrets.OPENROUTER_API_KEY }}"
 
@@ -1235,7 +1235,7 @@ def test_advisory_review_step_mounts_and_passes_changed_files_by_name():
     assert "${{" not in script, "expressions must not be interpolated into the run script"
 
 
-def test_anthropic_key_and_github_token_are_step_scoped():
+def test_github_token_is_step_scoped_and_review_uses_openrouter():
     workflow = _workflow()
     assert "ANTHROPIC_API_KEY" not in json.dumps(workflow.get("env", {}))
     key_holders, token_holders = [], []
@@ -1248,13 +1248,13 @@ def test_anthropic_key_and_github_token_are_step_scoped():
                 key_holders.append((job_name, step.get("name")))
             if "GH_TOKEN" in json.dumps(step) or "github.token" in json.dumps(step):
                 token_holders.append((job_name, step.get("name")))
-    assert key_holders == [("advisory-review", REVIEW_STEP_NAME)]
+    assert key_holders == []
     assert token_holders == [
         ("advisory-review", COMMENT_STEP_NAME),
         ("audit-trail", AUDIT_COMMENT_STEP_NAME),
     ]
     review = _named_step(workflow["jobs"]["advisory-review"], REVIEW_STEP_NAME)
-    assert review["env"]["ANTHROPIC_API_KEY"] == "${{ secrets.ANTHROPIC_API_KEY }}"
+    assert review["env"]["OPENROUTER_API_KEY"] == "${{ secrets.OPENROUTER_API_KEY }}"
     for job_name, step_name in token_holders:
         comment = _named_step(workflow["jobs"][job_name], step_name)
         assert comment["env"]["GH_TOKEN"] == "${{ github.token }}"
@@ -1286,6 +1286,7 @@ def _load_reviewer(monkeypatch, tmp_path, key):
     (work / "sample.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     monkeypatch.chdir(work)
     monkeypatch.setenv("CHANGED_FILES", "sample.py")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
     if key is None:
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
@@ -1325,6 +1326,31 @@ def _reviewer_outputs(out):
 
 
 SUBAGENT_STDOUT = json.dumps({"result": "## Advisory Code Review\n- none", "is_error": False, "num_turns": 2})
+
+
+def test_reviewer_routes_openrouter_through_claude_with_retrieval(monkeypatch, tmp_path):
+    module, out = _load_reviewer(monkeypatch, tmp_path, None)
+    monkeypatch.setenv("OPENROUTER_API_KEY", DUMMY_KEY)
+    monkeypatch.setenv("ANTHROPIC_MODEL", "paid-model")
+    calls, configs = [], []
+    fake = _fake_claude(calls, stdout=SUBAGENT_STDOUT, write_audit=True, configs=configs)
+
+    def check_gateway(cmd, **kwargs):
+        env = kwargs["env"]
+        assert env["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api"
+        assert env["ANTHROPIC_AUTH_TOKEN"] == DUMMY_KEY
+        assert env["ANTHROPIC_API_KEY"] == ""
+        assert cmd[cmd.index("--model") + 1] == "openrouter/free"
+        assert DUMMY_KEY not in cmd
+        return fake(cmd, **kwargs)
+
+    monkeypatch.setattr(module.subprocess, "run", check_gateway)
+    assert module.main() == 0
+    _, audit = _reviewer_outputs(out)
+    assert audit["reviewer"]["ran"]
+    assert audit["openrouter_key_present"]
+    assert audit["mcp"]["audit_log_records"] == 1
+    assert list(json.loads(configs[0])["mcpServers"]) == ["retrieval"]
 
 
 def test_reviewer_without_key_does_not_invoke_claude(monkeypatch, tmp_path):
@@ -1769,6 +1795,22 @@ def test_audit_trail_rubric_not_scored(tmp_path):
     assert trail["checks"]["eval_rubric"]["status"] == "failure"
     assert trail["checks"]["eval_rubric"]["gating"] is False
     assert "execution_health" in summary
+
+
+def test_audit_trail_reports_unavailable_reviewer_as_not_run(tmp_path):
+    review_audit = json.loads(json.dumps(REVIEW_AUDIT))
+    review_audit["reviewer"].update(ran=False, error="anthropic_api_key_unavailable")
+    _write_artifacts(tmp_path, review_audit=review_audit)
+    result, trail_text, summary = _run_audit_trail(tmp_path, {"--review-result": "success"})
+    assert result.returncode == 0, result.stderr
+    check = json.loads(trail_text)["checks"]["advisory_review"]
+    assert check == {
+        "status": "not_run",
+        "raw_result": "success",
+        "reason": "anthropic_api_key_unavailable",
+        "gating": False,
+    }
+    assert "files selected:" in summary
 
 
 def test_audit_trail_redacts_secret_values(tmp_path):
