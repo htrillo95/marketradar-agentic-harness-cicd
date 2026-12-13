@@ -170,7 +170,7 @@ jobs:
         continue-on-error: true
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: google/gemma-4-31b-it:free
+          OPENROUTER_MODEL: anthropic/claude-sonnet-4.6
         run: |
           mkdir -p ci-artifacts
           docker run --rm \

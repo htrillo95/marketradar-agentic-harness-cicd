@@ -1340,7 +1340,7 @@ def test_reviewer_routes_openrouter_through_claude_with_retrieval(monkeypatch, t
         assert env["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api"
         assert env["ANTHROPIC_AUTH_TOKEN"] == DUMMY_KEY
         assert env["ANTHROPIC_API_KEY"] == ""
-        assert cmd[cmd.index("--model") + 1] == "google/gemma-4-31b-it:free"
+        assert cmd[cmd.index("--model") + 1] == "anthropic/claude-sonnet-4.6"
         assert DUMMY_KEY not in cmd
         return fake(cmd, **kwargs)
 

@@ -44,7 +44,7 @@ REVIEWER_AGENT = "marketradar-code-reviewer"
 REVIEWER_MECHANISM = f"claude -p --agent {REVIEWER_AGENT}"
 REVIEWER_TIMEOUT_SECONDS = 600
 REVIEWER_MAX_TURNS = "20"
-OPENROUTER_FREE_MODEL = "google/gemma-4-31b-it:free"
+OPENROUTER_REVIEW_MODEL = "anthropic/claude-sonnet-4.6"
 ALLOWED_TOOLS = "Read,Grep,Glob,mcp__retrieval__retrieve"
 DISALLOWED_TOOLS = "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
 MCP_SERVER_SCRIPT = "/workspace/mcp-servers/retrieval/server.py"
@@ -253,14 +253,14 @@ def run_reviewer_subagent(files: list[str]) -> dict:
             ANTHROPIC_AUTH_TOKEN=openrouter_key,
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
         )
-        # Prevent model aliases or auxiliary Claude Code calls from selecting paid models.
+        # Keep model aliases and auxiliary calls on the workspace-approved Claude model.
         for name in (
             "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
             "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
             "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
         ):
-            review_env[name] = OPENROUTER_FREE_MODEL
-        model = OPENROUTER_FREE_MODEL
+            review_env[name] = OPENROUTER_REVIEW_MODEL
+        model = OPENROUTER_REVIEW_MODEL
     if model:
         cmd += ["--model", model]
 
