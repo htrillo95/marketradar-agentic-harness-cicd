@@ -153,9 +153,12 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE":/workspace:ro \
             -v "$GITHUB_WORKSPACE/ci-artifacts":/reports \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/workspace \
             -w /workspace \
             agentic_engineer_4 \
-            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py eval/test_capstone_rubric_scorer.py -v \
+            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py eval/test_capstone_rubric_scorer.py -v -rs \
               --json-report \
               --json-report-file=/reports/deterministic-report.json
 
@@ -167,7 +170,7 @@ jobs:
         continue-on-error: true
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: openrouter/free
+          OPENROUTER_MODEL: google/gemma-4-31b-it:free
         run: |
           mkdir -p ci-artifacts
           docker run --rm \
