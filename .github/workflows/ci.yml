@@ -10,38 +10,66 @@ jobs:
   change-type-check:
     name: Change Classifier
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       changed-files: ${{ steps.classify.outputs.changed-files }}
       requires-governed-check: ${{ steps.classify.outputs.requires-governed-check }}
       touches-policy: ${{ steps.classify.outputs.touches-policy }}
       agent-affecting: ${{ steps.classify.outputs.agent-affecting }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Classify changed files
         id: classify
         shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            CHANGED=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")
+          set -euo pipefail
+
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              BASE_SHA="${PR_BASE_SHA:?Missing pull request base SHA}"
+              ;;
+            push)
+              BASE_SHA="${PUSH_BEFORE_SHA:?Missing push before SHA}"
+              ;;
+            workflow_dispatch)
+              BASE_SHA=0000000000000000000000000000000000000000
+              ;;
+            *)
+              echo "Unsupported classification event: $GITHUB_EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            # New refs and manual runs classify the entire tracked tree.
+            CHANGED=$(git ls-tree -r --name-only "$GITHUB_SHA")
           else
-            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+            # Treat renames as deletion and addition so both paths are classified.
+            if ! CHANGED=$(git diff --no-renames --name-only "$BASE_SHA" "$GITHUB_SHA" --); then
+              echo "Could not classify changed files for $BASE_SHA..$GITHUB_SHA" >&2
+              exit 1
+            fi
           fi
 
           CHANGED_ONELINE=$(echo "$CHANGED" | tr '\n' ' ' | sed 's/[[:space:]]*$//')
           echo "changed-files=$CHANGED_ONELINE" >> "$GITHUB_OUTPUT"
 
           # Files that affect agent behavior, tool contracts, evals, or governance.
-          if echo "$CHANGED" | grep -qE '^(\.agents/|\.skills/|mcp-servers/|eval/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|scripts/run-agent\.sh)'; then
+          if grep -qE '^(\.claude/(agents|skills)/|\.agents/|\.skills/|mcp-servers/|eval/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|scripts/run-agent\.sh)' <<< "$CHANGED"; then
             echo "requires-governed-check=true" >> "$GITHUB_OUTPUT"
           else
             echo "requires-governed-check=false" >> "$GITHUB_OUTPUT"
           fi
 
           # Policy/access-control-relevant files.
-          if echo "$CHANGED" | grep -qE '^(docs/governance-policy\.md|mcp-servers/.*/allow-list\.json|scripts/run-agent\.sh|\.skills/)'; then
+          if grep -qE '^(docs/governance-policy\.md|mcp-servers/.*/allow-list\.json|scripts/run-agent\.sh|\.claude/skills/|\.skills/)' <<< "$CHANGED"; then
             echo "touches-policy=true" >> "$GITHUB_OUTPUT"
           else
             echo "touches-policy=false" >> "$GITHUB_OUTPUT"
@@ -49,7 +77,7 @@ jobs:
 
           # Agent-affecting changes run the evaluation harness; documentation-only
           # changes skip it.
-          if echo "$CHANGED" | grep -qE '^(\.claude/|\.agents/|\.skills/|skills/|\.mcp\.json$|mcp-servers/|eval/|scripts/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|CLAUDE\.md|Dockerfile|docker-entrypoint\.sh|requirements\.txt|\.github/workflows/)'; then
+          if grep -qE '^(\.claude/|\.agents/|\.skills/|skills/|\.mcp\.json$|mcp-servers/|eval/|scripts/|docs/governance-policy\.md|docs/routing-and-tool-grant-map\.md|CLAUDE\.md|Dockerfile|docker-entrypoint\.sh|requirements\.txt|\.github/workflows/)' <<< "$CHANGED"; then
             echo "agent-affecting=true" >> "$GITHUB_OUTPUT"
           else
             echo "agent-affecting=false" >> "$GITHUB_OUTPUT"
@@ -58,12 +86,13 @@ jobs:
   pipeline-integrity:
     name: Pipeline Integrity Check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -75,7 +104,7 @@ jobs:
 
       - name: Upload pipeline integrity report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: pipeline-integrity-report
           path: ci-artifacts/pipeline-integrity-report.json
@@ -85,9 +114,12 @@ jobs:
   policy-gate:
     name: Policy Test Suite
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: change-type-check
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Build course container
         run: docker build -t agentic_engineer_4 .
@@ -106,7 +138,7 @@ jobs:
 
       - name: Upload policy report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: policy-report
           path: ci-artifacts/policy-report.json
@@ -116,6 +148,7 @@ jobs:
   eval-gate:
     name: Evaluation Harness
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [change-type-check, policy-gate]
     outputs:
       deterministic-outcome: ${{ steps.deterministic.outcome }}
@@ -125,8 +158,12 @@ jobs:
         if: needs.change-type-check.outputs.agent-affecting != 'true'
         run: echo "No agent-affecting files changed; evaluation harness skipped."
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: needs.change-type-check.outputs.agent-affecting == 'true'
+        with:
+          persist-credentials: false
+          # Evidence tests compare the preserved MR-CAP-006 commits.
+          fetch-depth: 0
 
       - name: Build course container
         if: needs.change-type-check.outputs.agent-affecting == 'true'
@@ -150,21 +187,24 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE":/workspace:ro \
             -v "$GITHUB_WORKSPACE/ci-artifacts":/reports \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/workspace \
             -w /workspace \
             agentic_engineer_4 \
-            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py eval/test_capstone_rubric_scorer.py -v \
+            python -m pytest eval/test_deterministic.py eval/test_deterministic_router.py eval/test_deterministic_step.py eval/test_deterministic_dependency_audit.py eval/test_orchestration.py eval/test_orchestrated_run_evaluator.py eval/test_capstone_rubric_scorer.py -v -rs \
               --json-report \
               --json-report-file=/reports/deterministic-report.json
 
       # Advisory: the rubric judge is model-backed and evaluates the recorded
-      # Module 3 development run, not this change's agent output.
+      # Module 3 calibration regression run (CAL-REGRESSION-001).
       - name: Run rubric evaluation (advisory)
         id: rubric
         if: needs.change-type-check.outputs.agent-affecting == 'true' && steps.deterministic.outcome == 'success'
         continue-on-error: true
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+          OPENROUTER_MODEL: anthropic/claude-sonnet-4.6
         run: |
           mkdir -p ci-artifacts
           docker run --rm \
@@ -174,13 +214,13 @@ jobs:
             -e OPENROUTER_API_KEY \
             -e OPENROUTER_MODEL \
             agentic_engineer_4 \
-            python eval/module3/test_rubric_suite.py eval/module3/evidence/development-run.json \
+            python eval/module3/test_rubric_suite.py eval/module3/evidence/calibration/regression-run.json \
               --judge openrouter \
               --output /reports/rubric-report.json
 
       - name: Upload evaluation reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: eval-reports
           path: |
@@ -192,9 +232,12 @@ jobs:
   governed-file-gate:
     name: Governed File Check
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: [change-type-check, policy-gate]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Build course container
         if: needs.change-type-check.outputs.requires-governed-check == 'true'
@@ -215,7 +258,7 @@ jobs:
 
       - name: Upload governed-file report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: governed-file-report
           path: ci-artifacts/governed-file-report.json
@@ -225,6 +268,7 @@ jobs:
   advisory-review:
     name: Advisory Code Review
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [change-type-check, policy-gate]
     if: github.event_name == 'pull_request'
     continue-on-error: true
@@ -232,7 +276,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -241,7 +285,7 @@ jobs:
 
       - name: Run advisory agentic review
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CHANGED_FILES: ${{ needs.change-type-check.outputs.changed-files }}
         run: |
           mkdir -p ci-out ci-artifacts
@@ -249,7 +293,7 @@ jobs:
             -v "$GITHUB_WORKSPACE":/workspace:ro \
             -v "$GITHUB_WORKSPACE/ci-out":/out \
             -w /workspace \
-            -e ANTHROPIC_API_KEY \
+            -e OPENROUTER_API_KEY \
             -e CHANGED_FILES \
             agentic_engineer_4 \
             python scripts/run-reviewer.py
@@ -267,7 +311,7 @@ jobs:
 
       - name: Upload advisory review artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: advisory-review
           path: ci-artifacts/
@@ -277,22 +321,23 @@ jobs:
   audit-trail:
     name: Audit Trail
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [change-type-check, pipeline-integrity, policy-gate, eval-gate, governed-file-gate, advisory-review]
     if: always()
     permissions:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: ci-artifacts
           merge-multiple: true
@@ -322,7 +367,7 @@ jobs:
 
       - name: Upload audit trail
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: audit-trail
           path: ci-audit-trail-*.json

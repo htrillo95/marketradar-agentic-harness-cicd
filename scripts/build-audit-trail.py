@@ -387,7 +387,7 @@ def build_summary(trail: dict) -> str:
     if reviewer.get("review_audit_present"):
         lines.append(
             f"**Advisory reviewer:** ran: {reviewer.get('ran')}, error: {_cell(reviewer.get('error'))}, "
-            f"files reviewed: {len(_list(reviewer.get('files_reviewed')))}"
+            f"files selected: {len(_list(reviewer.get('files_reviewed')))}"
         )
     else:
         lines.append("**Advisory reviewer:** no readable review audit (not triggered or not produced)")
@@ -440,6 +440,13 @@ def build_trail(args) -> dict:
         "eval_rubric": check_status(args.rubric_outcome, agent_affecting),
         "advisory_review": check_status(args.review_result, is_pr),
     }
+    reviewer = reviewer_summary(review_audit)
+    advisory_check = checks["advisory_review"]
+    if advisory_check["status"] == "success":
+        if not reviewer["review_audit_present"]:
+            advisory_check.update(status="unverified", reason="No readable review audit")
+        elif reviewer["ran"] is False:
+            advisory_check.update(status="not_run", reason=reviewer["error"] or "No review performed")
     for name, check in checks.items():
         check["gating"] = GATING[name]
     add_skip_reasons(checks)
@@ -482,7 +489,7 @@ def build_trail(args) -> dict:
         "deterministic_results": pytest_results(deterministic_report),
         "governed_results": pytest_results(governed_report),
         "rubric": rubric_results(rubric_report, checks["eval_rubric"]["status"]),
-        "reviewer": reviewer_summary(review_audit),
+        "reviewer": reviewer,
         "mcp_actions": mcp_actions(artifact_dir),
     }
 

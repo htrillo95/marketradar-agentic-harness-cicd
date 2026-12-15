@@ -10,8 +10,8 @@ subagent, run non-interactively as
 
 This script:
 - Reads CHANGED_FILES from the environment.
-- Reads ANTHROPIC_API_KEY from the environment (used only by the claude CLI;
-  it is never written to any output).
+- Reads OPENROUTER_API_KEY from the environment for Claude Code gateway auth.
+  A direct Anthropic key is also supported for local callers.
 - Selects only text-like changed files and lists their paths in the prompt;
   the subagent reads them itself with Read/Grep/Glob.
 - Registers only the retrieval MCP server (AGENT_ROLE=reviewer) via
@@ -44,6 +44,7 @@ REVIEWER_AGENT = "marketradar-code-reviewer"
 REVIEWER_MECHANISM = f"claude -p --agent {REVIEWER_AGENT}"
 REVIEWER_TIMEOUT_SECONDS = 600
 REVIEWER_MAX_TURNS = "20"
+OPENROUTER_REVIEW_MODEL = "anthropic/claude-sonnet-4.6"
 ALLOWED_TOOLS = "Read,Grep,Glob,mcp__retrieval__retrieve"
 DISALLOWED_TOOLS = "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
 MCP_SERVER_SCRIPT = "/workspace/mcp-servers/retrieval/server.py"
@@ -145,14 +146,15 @@ def collect_file_context(paths: list[str]) -> tuple[str, list[dict]]:
 
 
 def _api_key() -> str:
-    return os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    return os.environ.get("OPENROUTER_API_KEY", "").strip() or os.environ.get("ANTHROPIC_API_KEY", "").strip()
 
 
 def _redact(text: str) -> str:
     """Remove the API key value from any text that may reach an output file."""
-    key = _api_key()
-    if key and text:
-        return text.replace(key, "[REDACTED]")
+    for name in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+        key = os.environ.get(name, "").strip()
+        if key:
+            text = text.replace(key, "[REDACTED]")
     return text
 
 
@@ -202,9 +204,9 @@ def run_reviewer_subagent(files: list[str]) -> dict:
     if not _api_key():
         return _not_run_result(
             "## Advisory Code Review\n\n"
-            "No review was performed because `ANTHROPIC_API_KEY` was not available. "
+            "No review was performed because neither `OPENROUTER_API_KEY` nor `ANTHROPIC_API_KEY` was available. "
             "Confirm that the repository secret is configured and injected only into this step.\n",
-            error="anthropic_api_key_unavailable",
+            error="review_api_key_unavailable",
         )
 
     audit_log = mcp_audit_log_path()
@@ -240,18 +242,36 @@ def run_reviewer_subagent(files: list[str]) -> dict:
         "--output-format", "json",
         "--max-turns", REVIEWER_MAX_TURNS,
     ]
-    model = os.environ.get("ANTHROPIC_MODEL", "").strip()
+    review_env = os.environ.copy()
+    openrouter_key = review_env.pop("OPENROUTER_API_KEY", "").strip()
+    model = review_env.get("ANTHROPIC_MODEL", "").strip()
+    if openrouter_key:
+        review_env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+        review_env.update(
+            ANTHROPIC_BASE_URL="https://openrouter.ai/api",
+            ANTHROPIC_API_KEY="",
+            ANTHROPIC_AUTH_TOKEN=openrouter_key,
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+        )
+        # Keep model aliases and auxiliary calls on the workspace-approved Claude model.
+        for name in (
+            "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL",
+        ):
+            review_env[name] = OPENROUTER_REVIEW_MODEL
+        model = OPENROUTER_REVIEW_MODEL
     if model:
         cmd += ["--model", model]
 
     try:
-        return _invoke_claude(cmd)
+        return _invoke_claude(cmd, review_env)
     finally:
         # The audit log lives under OUT_DIR, so removing the config dir does not affect it.
         shutil.rmtree(config_dir, ignore_errors=True)
 
 
-def _invoke_claude(cmd: list[str]) -> dict:
+def _invoke_claude(cmd: list[str], review_env: dict[str, str]) -> dict:
     def failed(detail: str, error: str, exit_code: int | None = None, stderr: str = "",
                started: bool = True) -> dict:
         text = (
@@ -264,7 +284,7 @@ def _invoke_claude(cmd: list[str]) -> dict:
         return _not_run_result(text, error=error, exit_code=exit_code, invoked=started)
 
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=REVIEWER_TIMEOUT_SECONDS)
+        proc = subprocess.run(cmd, env=review_env, capture_output=True, text=True, timeout=REVIEWER_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return failed(f"timed out after {REVIEWER_TIMEOUT_SECONDS} seconds", "TimeoutExpired")
     except FileNotFoundError:
@@ -375,7 +395,8 @@ def _run() -> int:
         "mode": "advisory",
         "changed_files": changed_files,
         "files": audit_files,
-        "anthropic_key_present": bool(_api_key()),
+        "anthropic_key_present": bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()),
+        "openrouter_key_present": bool(os.environ.get("OPENROUTER_API_KEY", "").strip()),
         "output": "/out/review-output.md",
         "exit_behavior": "always_zero_advisory",
         "reviewer": {
