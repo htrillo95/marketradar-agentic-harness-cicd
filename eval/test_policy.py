@@ -2,46 +2,46 @@ from pathlib import Path
 import re
 
 
-ROOT = Path(".")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_governance_policy_exists():
-    assert (ROOT / "docs" / "governance-policy.md").exists(), (
+    assert (REPO_ROOT / "docs" / "governance-policy.md").exists(), (
         "Missing docs/governance-policy.md"
     )
 
 
 def test_ci_step_design_exists():
-    assert (ROOT / "docs" / "ci-step-design.md").exists(), (
+    assert (REPO_ROOT / "docs" / "ci-step-design.md").exists(), (
         "Missing docs/ci-step-design.md"
     )
 
 
 def test_workflow_exists_at_repo_root():
-    assert (ROOT / ".github" / "workflows" / "ci.yml").exists(), (
+    assert (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists(), (
         "Workflow must live at .github/workflows/ci.yml"
     )
 
 
-def test_workflow_does_not_hardcode_anthropic_key():
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+def test_workflow_does_not_hardcode_model_api_keys():
+    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
     forbidden_patterns = [
-        r"sk-ant-[A-Za-z0-9_\-]+",
-        r"ANTHROPIC_API_KEY\s*=\s*sk-",
+        r"sk-(?:ant|or)-[A-Za-z0-9_\-]+",
+        r"(?:ANTHROPIC|OPENROUTER)_API_KEY\s*=\s*sk-",
     ]
 
     for pattern in forbidden_patterns:
         assert not re.search(pattern, workflow), (
-            "Do not hardcode Anthropic keys in the workflow. "
-            "Use ${{ secrets.ANTHROPIC_API_KEY }}."
+            "Do not hardcode model API keys in the workflow. "
+            "Use a GitHub Actions secret."
         )
 
 
 def test_policy_gate_is_not_continue_on_error():
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     job = workflow["jobs"].get("policy-gate")
     assert job is not None, "Missing policy-gate job"
     assert job.get("continue-on-error") is not True, "policy-gate must remain a real gate, not advisory."
@@ -292,7 +292,6 @@ import datetime
 import os
 import subprocess
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILL_HOOK = REPO_ROOT / "scripts" / "enforce_skill_scope.py"
 RUN_TESTS_SKILL = REPO_ROOT / ".claude" / "skills" / "run-tests" / "SKILL.md"
 AGENTS_DIR = REPO_ROOT / ".claude" / "agents"
@@ -1082,7 +1081,7 @@ def _agent_affecting_pattern():
     classify = next(
         step for step in _workflow()["jobs"]["change-type-check"]["steps"] if step.get("id") == "classify"
     )
-    match = re.search(r"grep -qE '([^']+)'; then\s*\n\s*echo \"agent-affecting=true\"", classify["run"])
+    match = re.search(r"grep -qE '([^']+)'[^;]*; then\s*\n\s*echo \"agent-affecting=true\"", classify["run"])
     assert match, "change-type-check has no agent-affecting classification"
     return re.compile(match.group(1))
 
@@ -1168,6 +1167,76 @@ def test_eval_reports_upload_always_and_ignore_missing():
 )
 def test_change_classifier_separates_agent_affecting_from_docs_only(path, expected):
     assert bool(_agent_affecting_pattern().match(path)) is expected
+
+
+def test_ci_checkouts_disable_credential_persistence():
+    for job in _workflow()["jobs"].values():
+        for step in job["steps"]:
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+
+
+def test_change_classifier_uses_full_push_range_and_fails_closed(tmp_path):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Classifier test")
+    git("config", "user.email", "classifier@example.invalid")
+    (tmp_path / "README.md").write_text("Initial documentation\n")
+    git("add", "README.md")
+    git("commit", "-qm", "Initial commit")
+    base = git("rev-parse", "HEAD")
+
+    agent = tmp_path / ".claude" / "agents" / "reviewer.md"
+    agent.parent.mkdir(parents=True)
+    agent.write_text("Updated reviewer instructions\n")
+    git("add", ".claude/agents/reviewer.md")
+    git("commit", "-qm", "Update agent")
+    previous = git("rev-parse", "HEAD")
+
+    (tmp_path / "README.md").write_text("Updated documentation\n")
+    git("commit", "-qam", "Update documentation")
+    head = git("rev-parse", "HEAD")
+    classify = next(
+        step["run"] for step in _workflow()["jobs"]["change-type-check"]["steps"]
+        if step.get("id") == "classify"
+    )
+
+    output = tmp_path / "classification"
+    for event, before, expected in [
+        ("push", base, True),
+        ("pull_request", base, True),
+        ("push", previous, False),
+        ("push", head, False),
+        ("push", "0" * 40, True),
+        ("workflow_dispatch", "", True),
+        ("push", "1" * 40, None),
+        ("push", "", None),
+    ]:
+        output.unlink(missing_ok=True)
+        result = subprocess.run(
+            ["bash", "-c", classify],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "GITHUB_EVENT_NAME": event,
+                "GITHUB_SHA": head,
+                "GITHUB_OUTPUT": str(output),
+                "PR_BASE_SHA": before,
+                "PUSH_BEFORE_SHA": before,
+            },
+            capture_output=True,
+            text=True,
+        )
+        if expected is None:
+            assert result.returncode != 0
+            assert not output.exists()
+        else:
+            assert result.returncode == 0, result.stderr
+            outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            assert (outputs["agent-affecting"] == "true") is expected
+            assert (outputs["requires-governed-check"] == "true") is expected
 
 
 def test_audit_trail_records_eval_gate():
