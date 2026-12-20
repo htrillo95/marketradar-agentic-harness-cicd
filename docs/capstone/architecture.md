@@ -198,9 +198,11 @@ The memory document also explains what belongs in **prompt** (agent definitions,
 | Job | Behaviour |
 |---|---|
 | **Governed File Check** | Gating whenever governed files change; not a required check |
-| **Advisory Code Review** | `scripts/run-reviewer.py` runs the read-only `marketradar-code-reviewer` agent, a model-backed `claude -p` session, when `ANTHROPIC_API_KEY` is configured. It always exits 0. Without the key it performs no review and says so, as in the latest PRs. |
-| **Rubric evaluation step** (advisory, inside Evaluation Harness) | The Module 3 rubric suite on recorded Module 3 evidence, behind its own deterministic pre-check. That pre-check currently fails on the recorded run's token count, so no judge is called. |
+| **Advisory Code Review** | `scripts/run-reviewer.py` runs the read-only `marketradar-code-reviewer` agent, a model-backed `claude -p` session, when `ANTHROPIC_API_KEY` is configured. When credentials are unavailable, the job reports that it did not perform a review. |
+| **Rubric evaluation step** (advisory, inside Evaluation Harness) | The Module 3 rubric suite on recorded Module 3 evidence, behind its own deterministic pre-check. The judge runs when the pre-check passes. |
 | **Audit Trail** | Collects every job's reports into one summary |
+
+**Recorded CI verification (PR #9).** In [CI run #34](https://github.com/htrillo95/marketradar-agentic-harness-cicd/actions/runs/49437319882), commit `7ae0e74`, the gating checks passed, the advisory rubric scored 12/12, and the advisory reviewer ran successfully. This attempt recorded one MCP action and no authorization denials. The audit trail and job reports are attached to the run.
 
 **Gating vs advisory:** a step gates only if it is deterministic and stable; model-backed steps are advisory (`docs/ci-step-design.md`).
 

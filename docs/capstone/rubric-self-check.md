@@ -1,9 +1,9 @@
 # MarketRadar Capstone: Rubric Self-Check
 
 - **Rubric:** official Agentic Engineer Capstone rubric, 13 criteria, 52 points. To pass, every criterion must reach Proficient (3).
-- **Assessed at:** commit `a84eba0`, branch `capstone/submission-package`, 2026-12-06.
+- **Repository assessment:** commit `a84eba0`, branch `capstone/submission-package`, 2026-12-06. Presentation evidence updated on 2026-12-20.
 - **Method:** each criterion is checked against its exact Level 3 requirements, using the evidence in this repository. No new runs were made for this self-check.
-- **Prepared by:** Claude Code, at the repository owner's request; draft approved with corrections by the owner on 2026-12-06. Scores for C11 to C13 stay provisional until the presentation, the walkthrough video and the sanitization review are complete.
+- **Prepared by:** Claude Code, at the repository owner's request; draft approved with corrections by the owner on 2026-12-06. The December 20 update reassesses C11–C13 from the exported walkthrough and presentation. C1–C10 carry forward from the repository assessment. Scores are self-assessed.
 
 ### Evidence labels
 
@@ -29,10 +29,10 @@
 | 8 | Right-Tool Decisions & ADRs | 3 | Yes, with limitations noted |
 | 9 | Production Integration & Tool-Evolution Drill | 3 | Yes |
 | 10 | Iteration Narrative & Impact | 3 | Yes |
-| 11 | Stakeholder Communication | 2 (provisional) | **No**: walkthrough video not produced; sanitization review not done |
-| 12 | Clarity & Flow | Not scorable (provisional) | **No**: presentation not produced |
-| 13 | Design | Not scorable (provisional) | **No**: presentation not produced |
-| | **Provisional total** | **32 / 52** (C12 and C13 not scored) | **Does not yet pass.** C11 to C13 are open. |
+| 11 | Stakeholder Communication | 2 | One-pager and 7:08 walkthrough present. Sampled footage exposes a local file path and machine name. |
+| 12 | Clarity & Flow | 3 (proposed) | Presentation sequence and recorded examples support Level 3. |
+| 13 | Design | 3 (proposed) | Presentation contains a workflow diagram, decision tables, and measured impact visuals. |
+| | **Proposed total** | **38 / 52** | C11 is below Level 3 because the reviewed footage exposes local identifiers and the full submission was outside the sanitization review. |
 
 ---
 
@@ -192,34 +192,26 @@
 - **No like-for-like control and no production defect rate.** The defect measure is a proxy for process violations. Across the seven runs the task, the pipeline version and the agent model (Opus to Sonnet after MR-CAP-005) all changed, so the cost drop cannot be credited to the workflow.
 - **Cycle 2's failing state was never preserved.**
 
-## Criterion 11: Stakeholder Communication (proposed 2, provisional)
+## Criterion 11: Stakeholder Communication (proposed 2)
 
 | Level 3 requirement | Status | Evidence |
 |---|---|---|
-| A one-pager translating the system into hours saved, defects avoided, dollars recovered, risks managed and next steps | Present. Hours saved: "not measured". Dollars recovered: "none shown". Each is stated openly rather than estimated. | `docs/capstone/stakeholder-one-pager.md` (`0fbf233`) |
-| A 5–10 minute walkthrough video for both a technical reviewer and a semi-technical manager | **Not produced** | None |
-| All submitted artifacts sanitized | **Not verified.** No sanitization review or note has been prepared. | None |
+| A one-pager translating the results and next steps for stakeholders | Present. It explains the risks addressed and states that hours saved and dollars recovered were not measured. | `docs/capstone/stakeholder-one-pager.md` |
+| A 5–10 minute walkthrough for technical and semi-technical viewers | Exported duration verified at 7:08. It shows the repository setup, governed workflow and reviewer-facing evidence. | `MarketRadarCapstone.mp4`, submitted via the separate walkthrough link field |
+| All submitted artifacts sanitized | A targeted review checked the submission material for common credential patterns and reviewed sampled video frames. Sampled footage shows an owner-local file path and machine name. | Examples at about 4:40 and 5:20. The final uploaded copies and their sharing permissions have not been verified. |
 
-**Limitations**
-- **The video is missing, so this criterion cannot reach Level 3.**
-- **A sanitization review of the final submission set has not been done.** It should cover secrets, PII, internal URLs and owner-local paths such as `~/marketplace-tracker`.
-- **This score stays provisional** until the video and the sanitization review are complete.
+## Criterion 12: Clarity & Flow (proposed 3)
 
-## Criterion 12: Clarity & Flow (not scorable, provisional)
+- The presentation proceeds through the baseline problem, architecture, live run, governance and evaluation, tool choices, impact, and operations. Evidence: `docs/capstone/walkthrough/index.html`.
+- The video opens on the repository quickstart, shows the plan and approval gate around 3:20 and the recorded MCP storage action and 13/13 evaluation around 5:20, then shows the [PR #9 audit trail](https://github.com/htrillo95/marketradar-agentic-harness-cicd/actions/runs/49437319882) around 6:00 and the impact report around 6:40.
 
-- **Level 3 requirement:** a presentation in the sequence problem and baseline, architecture, live run, governance, evaluation, right-tool decisions, impact and operations, which both audiences can follow.
-- **Status: not produced.** No presentation exists in the repository. The source documents for each section exist: workflow spec, architecture, impact report, ADRs and runbook.
+## Criterion 13: Design (proposed 3)
 
-## Criterion 13: Design (not scorable, provisional)
+- The presentation uses a consistent layout and includes an orchestration diagram, agent-versus-code decision tables, and charts showing recorded evaluation and cost results.
+- Evidence: `docs/capstone/walkthrough/index.html`, the architecture write-up, and the final video.
 
-- **Level 3 requirement:** a clean, consistent layout, with architecture diagrams, decision matrices and impact charts legible at presentation size.
-- **Status: not produced.** The only diagram is a Mermaid flowchart (`docs/capstone/architecture.md`, `docs/orchestration-diagram.md`). There are no impact charts or presentation-ready decision matrices.
+## Review boundaries and findings
 
----
-
-## Remaining work to pass
-
-1. **Record the 5–10 minute walkthrough video** (C11).
-2. **Run a sanitization review** of every submitted artifact, and optionally write a sanitization note (C11).
-3. **Build the presentation in the C12 sequence,** with legible diagrams, a decision matrix and impact charts (C12, C13).
-4. **Optionally strengthen C1 to C10:** owner approval of the stakeholder framing (C1); run CAP-HO-02 and CAP-HO-03 (C6, paid); decide the ADR-002, ADR-003 and ADR-004 statuses (C8).
+- The exported file duration and sampled screen content were verified. The narration and the frames between samples were outside this review.
+- A local file path appears around 4:40 and the machine name appears around 5:20. The credential-pattern scan covered the selected submission documents. It did not cover the entire repository history, video or audio.
+- Reviewer access to the submitted video link and GitHub branch was outside this local review.
